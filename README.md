@@ -45,7 +45,7 @@ dist/
 tests.cjs               # Tests de régression du moteur et de la progression
 ```
 
-JavaScript natif, HTML et CSS, sans backend. Le moteur d’analyse repose sur un classifieur local du plus proche voisin, avec n-grammes de caractères pondérés, synonymes, heuristiques d'unités et médiane des portions historiques. **Aucune API GPT ou LLM distant n’est activée dans cette version.**
+JavaScript natif, HTML et CSS ; la démo est statique, le portail propriétaire utilise un serveur OAuth. Le moteur d’analyse repose sur un classifieur local du plus proche voisin, avec n-grammes de caractères pondérés, synonymes, heuristiques d'unités et médiane des portions historiques. **Aucune API GPT ou LLM distant n’est activée dans cette version.**
 
 Les totaux nutritionnels sont calculés de façon déterministe à partir des valeurs pour 100 g. Les objectifs quotidiens utilisent la formule de Mifflin–St Jeor et des coefficients d’activité.
 
@@ -61,7 +61,7 @@ Les tests couvrent les références et leurs valeurs, l’analyse de description
 
 ## Données, confidentialité et limites
 
-Le profil, le journal, les favoris et le jeu utilisent `localStorage` : leurs données restent sur le navigateur et peuvent être effacées depuis l’application. Elles ne sont ni incluses dans ce dépôt public, ni synchronisées entre appareils. En mode démo, les modifications sont temporaires.
+Dans l’espace propriétaire, le profil, le journal, les favoris et le jeu sont chiffrés dans `localStorage` : leurs données restent sur le navigateur et peuvent être effacées depuis l’application. Elles ne sont ni incluses dans ce dépôt public, ni synchronisées entre appareils. En mode démo, les modifications sont temporaires.
 
 Les estimations peuvent être moins précises pour les recettes complexes, les portions imprécises et les aliments de marque. L’application est destinée aux adultes ; elle ne remplace ni une consultation médicale ni un accompagnement diététique. Toujours vérifier les quantités et valeurs avant enregistrement.
 
@@ -122,7 +122,7 @@ Pour protéger la qualité sur `main`, configurer une règle de branche/ruleset 
 
 ## Aventure et migration V3
 
-Les actions quotidiennes sont idempotentes, horodatées par jour civil local et ne sont jamais recalculées sur les apports. Les anciennes données restent dans `kibo-v1`; la migration initiale conserve au minimum les XP historiques et crédite les jours déjà renseignés. Les bonus acquis et les expéditions terminées ne sont pas annulés par une correction ou un jour de pause. Une expédition peut se poursuivre au-delà de son format suggéré, sans échéance. Les données de démonstration restent temporaires.
+Les actions quotidiennes sont idempotentes, horodatées par jour civil local et ne sont jamais recalculées sur les apports. Le modèle V3 conserve la progression des jeux existants. L’ancien stockage `kibo-v1` n’est pas lu dans la démo publique et n’est pas automatiquement transféré au nouvel espace propriétaire. Les bonus acquis et les expéditions terminées ne sont pas annulés par une correction ou un jour de pause. Une expédition peut se poursuivre au-delà de son format suggéré, sans échéance. Les données de démonstration restent temporaires.
 
 ## Accès propriétaire (Vercel)
 

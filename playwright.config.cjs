@@ -1,6 +1,6 @@
 const { defineConfig, devices } = require('@playwright/test');
 
-const origin = 'http://127.0.0.1:4173';
+const origin = 'https://127.0.0.1:4173';
 const baseURL = origin + '/';
 const executablePath = process.env.PW_CHROMIUM_EXECUTABLE_PATH;
 
@@ -19,6 +19,7 @@ module.exports = defineConfig({
   ],
   use: {
     baseURL,
+    ignoreHTTPSErrors: true,
     locale: 'fr-FR',
     timezoneId: 'Europe/Paris',
     trace: 'retain-on-failure',
@@ -29,6 +30,7 @@ module.exports = defineConfig({
   webServer: {
     command: 'npm run serve:test',
     url: baseURL + 'dist/',
+    ignoreHTTPSErrors: true,
     reuseExistingServer: false,
     timeout: 30_000
   },
