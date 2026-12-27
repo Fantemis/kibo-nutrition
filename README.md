@@ -11,6 +11,7 @@ Application web de suivi nutritionnel conçue pour la prise de masse, la sèche 
 - Vérification des quantités, ajout d'aliments à partir d'une étiquette nutritionnelle, édition et suppression.
 - Journal quotidien, historique, suivi des séries et niveaux d’expérience.
 - Journal express réorganisé pour mobile et bureau, avec 20 repas favoris et les cinq repas distincts les plus récents, réutilisables après validation des portions.
+- Aventure RPG : six formes de Kibo, trois quêtes quotidiennes, quatre quêtes hebdomadaires, huit trophées, trois expéditions sans date limite. XP acquis par le journal, la lecture du bilan et les conseils, jamais selon les calories, macros ni poids.
 - Vue hebdomadaire interactive : jours renseignés, barres d’apports et moyennes calculées uniquement sur les jours saisis.
 - Démo interactive avec des **données entièrement fictives**, sans les enregistrer dans le navigateur.
 - Traitement et stockage dans le navigateur, sans base de données distante.
@@ -32,6 +33,7 @@ Il faut lancer un serveur HTTP plutôt qu’ouvrir directement le fichier HTML :
 ```
 dist/
 ├── index.html          # Point d’entrée
+├── game.js             # Progression RPG, quêtes, trophées et expéditions
 ├── app.js              # Interface, journal, historique et progression
 ├── nutrition.js        # Estimation des besoins, analyse et calcul des repas
 ├── ciqual.json         # 3 092 références dérivées de Ciqual 2020
@@ -57,7 +59,7 @@ Les tests couvrent les références et leurs valeurs, l’analyse de description
 
 ## Données, confidentialité et limites
 
-Le profil, le journal et les favoris utilisent `localStorage` : leurs données restent sur le navigateur et peuvent être effacées depuis l’application. Elles ne sont ni incluses dans ce dépôt public, ni synchronisées entre appareils. En mode démo, les modifications sont temporaires.
+Le profil, le journal, les favoris et le jeu utilisent `localStorage` : leurs données restent sur le navigateur et peuvent être effacées depuis l’application. Elles ne sont ni incluses dans ce dépôt public, ni synchronisées entre appareils. En mode démo, les modifications sont temporaires.
 
 Les estimations peuvent être moins précises pour les recettes complexes, les portions imprécises et les aliments de marque. L’application est destinée aux adultes ; elle ne remplace ni une consultation médicale ni un accompagnement diététique. Toujours vérifier les quantités et valeurs avant enregistrement.
 
@@ -87,7 +89,7 @@ npm run check                # Tous les contrôles (navigateur installé)
 
 Sous Linux, si des bibliothèques système manquent, installer Chromium avec les dépendances requises : `npx playwright install --with-deps chromium`. En option, pour un navigateur Chromium **déjà installé** et compatible, utiliser `PW_CHROMIUM_EXECUTABLE_PATH` en environnement local. Par défaut, Playwright utilise son navigateur verrouillé.
 
-Sept parcours E2E sont exécutés sur deux configurations Chromium (bureau et émulation mobile) :
+Neuf parcours E2E sont exécutés sur deux configurations Chromium (bureau et émulation mobile) :
 
 1. Création d'un profil, calcul des objectifs et persistance après actualisation.
 2. Refus d'un objectif de déficit lorsque le rapport poids/taille est trop faible.
@@ -96,6 +98,8 @@ Sept parcours E2E sont exécutés sur deux configurations Chromium (bureau et é
 5. Mode démo, XP, historique, changement de date et isolation des données fictives.
 6. Persistance des favoris, duplication avec correction et retrait sans supprimer le journal.
 7. Vue hebdomadaire, navigation vers un jour non renseigné et calcul de la moyenne après saisie.
+8. Quêtes, expédition, gains XP indépendants des apports, conservation après suppression de repas.
+9. Migration locale vers V3 sans perte de profil ni de progression.
 
 Les tests utilisent des contextes navigateur vierges, une date stable et des données fictives. Ils sont exécutés sous un sous-chemin local pour détecter les erreurs de chemins relatifs des futurs sites GitHub Pages. Les échecs conservent les captures et traces Playwright ; les rapports générés et dépendances ne sont pas suivis dans Git.
 
@@ -113,3 +117,7 @@ Le workflow [CI et déploiement Pages](.github/workflows/ci-cd.yml) s'exécute �
 Le workflow ne déploie que `dist/`, depuis `main`, après réussite de tous les contrôles. Les pull requests n'ont aucun droit de publication. Sans la variable `DEPLOY_PAGES`, le workflow exécute uniquement la CI. Aucun jeton personnel ni secret n'est requis. L'adresse du site apparaît dans l'environnement de déploiement du workflow.
 
 Pour protéger la qualité sur `main`, configurer une règle de branche/ruleset exigeant la réussite du contrôle **Lint, tests unitaires et E2E** avant fusion. Les tests ne manipulent pas de données réelles : ne jamais introduire de profil personnel ou de repas réel dans les scénarios, traces ou captures publiques.
+
+## Aventure et migration V3
+
+Les actions quotidiennes sont idempotentes, horodatées par jour civil local et ne sont jamais recalculées sur les apports. Les anciennes données restent dans `kibo-v1`; la migration initiale conserve au minimum les XP historiques et crédite les jours déjà renseignés. Les bonus acquis et les expéditions terminées ne sont pas annulés par une correction ou un jour de pause. Une expédition peut se poursuivre au-delà de son format suggéré, sans échéance. Les données de démonstration restent temporaires.
