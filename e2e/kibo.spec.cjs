@@ -1,4 +1,5 @@
 const { test: base, expect } = require('@playwright/test');
+const {sign,SESSION,OWNER_ID}=require('../server/owner.cjs');
 
 // Chaque test Playwright reçoit un contexte navigateur neuf et indépendant.
 // Toutes les données ci-dessous sont synthétiques.
@@ -6,6 +7,7 @@ const test = base.extend({
   page: async ({ page }, use) => {
     const uncaughtErrors = [];
     page.on('pageerror', error => uncaughtErrors.push(error.message));
+    await page.context().addCookies([{name:SESSION,value:sign({kind:'session',sub:OWNER_ID,exp:Date.now()+3600000},'e'.repeat(64)),url:'http://127.0.0.1:4173',httpOnly:true,sameSite:'Lax'}]);
     await page.clock.setFixedTime(new Date('2027-01-15T12:00:00+01:00'));
     await use(page);
     expect(uncaughtErrors, 'Erreurs JavaScript non interceptées').toEqual([]);
@@ -110,8 +112,7 @@ test('ajout manuel à partir d’une étiquette et effacement des données', asy
 });
 
 test('démo, XP, historique et isolation des données fictives', async ({ page }) => {
-  await page.goto('./');
-  await page.getByRole('button', { name: 'Voir la démo' }).click();
+  await page.goto('/dist/');
   await expect(page.getByText(/Mode démo.*Données fictives/)).toBeVisible();
   await page.getByRole('button', { name: 'Progression', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Ma progression' })).toBeVisible();
@@ -125,10 +126,13 @@ test('démo, XP, historique et isolation des données fictives', async ({ page }
   await expect(page.getByLabel('Choisir la date')).toHaveValue('2027-01-14');
   await page.getByRole('button', { name: 'Jour suivant' }).click();
   await expect(page.getByLabel('Choisir la date')).toHaveValue('2027-01-15');
-  await page.getByRole('button', { name: 'Quitter la démo' }).click();
-  await expect(page.getByRole('heading', { name: /Quel est ton objectif/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Réinitialiser la démo' }).click();
+  await expect(page.getByRole('heading', { name: 'Mon journal' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: /Quel est ton objectif/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mon journal' })).toBeVisible();
+  await page.getByRole('button',{name:'Profil',exact:true}).click();
+  await expect(page.getByText('Profil fictif et non modifiable dans la démo publique.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Modifier mon profil'})).toHaveCount(0);
 });
 
 test('favoris persistants, duplication avec correction et suppression du favori', async ({ page }) => {
@@ -201,19 +205,24 @@ test('aventure : XP indépendants des calories, quêtes, trophées et persistanc
   expect(await page.locator('html').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
 });
 
-test('migration locale : les anciens repas et niveaux restent accessibles', async ({ page }) => {
-  await page.goto('./');
-  await page.evaluate(() => {
-    const history=Object.fromEntries(['2027-01-10','2027-01-11','2027-01-12','2027-01-13','2027-01-14'].map(date=>[date,{targets:[2000,110,210,60],meals:[{type:1,items:[{label:'Test',g:100,data:[2000,110,210,60]}]}]}]));
-    localStorage.setItem('kibo-v1',JSON.stringify({profile:{name:'Migration test',height:180,weight:75,age:30,sex:'M',active:2,goal:2},days:history}));
-  });
-  await page.reload();
-  await page.getByRole('button',{name:'Aventure',exact:true}).click();
-  await expect(page.getByText('Jours actifs',{exact:true})).toBeVisible();
-  const xp=await page.getByText(/XP cumulés/).innerText();
-  await page.reload();
-  await page.getByRole('button',{name:'Aventure',exact:true}).click();
-  await expect(page.getByText(/XP cumulés/)).toHaveText(xp);
-  await page.getByRole('button',{name:'Profil',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Migration test'})).toBeVisible();
+test('accès propriétaire : coffre chiffré, déconnexion et refus anonyme', async ({ page }) => {
+ await setupJournal(page);
+ const dialog=await openReview(page,'100 g de riz cuit');
+ await dialog.getByRole('button',{name:'Ajouter au journal'}).click();
+ const saved=await page.evaluate(()=>localStorage.getItem('kibo-owner-v1-encrypted'));
+ expect(saved).toContain('"cipher"');
+ expect(saved).not.toContain('Profil test');
+ expect(saved).not.toContain('meals');
+ await page.reload();
+ await expect(page.getByRole('button',{name:/Riz blanc cuit.*kcal/})).toBeVisible();
+ await page.getByRole('button',{name:'Déconnexion'}).click();
+ await expect(page.getByRole('heading',{name:'Accès propriétaire'})).toBeVisible();
+ await page.context().clearCookies();
+ for(const path of ['/app.js','/ciqual.json','/index.html','/api/owner?route=app.js']){
+  const response=await page.request.get(path);
+  expect(response.status()).toBe(401);
+ }
+ await page.goto('/dist/');
+ await expect(page.getByRole('heading',{name:'Mon journal'})).toBeVisible();
+ expect(await page.evaluate(()=>localStorage.getItem('kibo-owner-v1-encrypted'))).toBe(saved);
 });
