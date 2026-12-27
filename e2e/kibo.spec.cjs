@@ -34,6 +34,7 @@ async function setupJournal(page) {
   await expect(dialog.getByRole('heading', { name: 'Tes objectifs quotidiens' })).toBeVisible();
   await expect(dialog.getByText(/2\s?720 kcal/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Ouvrir mon journal' }).click();
+  await expect(dialog).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Mon journal' })).toBeVisible();
 }
 
@@ -50,11 +51,12 @@ test('questionnaire, objectifs calculés et profil persistant', async ({ page })
   await page.getByRole('button', { name: 'Profil', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Mon profil' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Profil test' })).toBeVisible();
-  await expect(page.getByText(/2\s?720 kcal/)).toBeVisible();
+  await expect(page.getByRole('main').getByText(/^2\s?720 kcal$/)).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Mon journal' })).toBeVisible();
   await page.getByRole('button', { name: 'Profil', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Profil test' })).toBeVisible();
+  await expect(page.getByRole('main').getByText(/^2\s?720 kcal$/)).toBeVisible();
 });
 
 test('déficit refusé en cas de rapport poids/taille insuffisant', async ({ page }) => {
