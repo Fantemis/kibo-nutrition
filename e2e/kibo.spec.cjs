@@ -130,3 +130,40 @@ test('démo, XP, historique et isolation des données fictives', async ({ page }
   await page.reload();
   await expect(page.getByRole('heading', { name: /Quel est ton objectif/ })).toBeVisible();
 });
+
+test('favoris persistants, duplication avec correction et suppression du favori', async ({ page }) => {
+  await setupJournal(page);
+  const dialog = await openReview(page, '150 g de poulet et 200 g de riz cuit');
+  await dialog.getByLabel('Mémoriser ce repas').check();
+  await dialog.getByRole('button', { name: 'Ajouter au journal' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: /Repas rapides 1 favori/ }).click();
+  await expect(dialog.getByRole('heading', { name: 'Mes repas rapides' })).toBeVisible();
+  await dialog.getByRole('button', { name: /Poulet poêlé.*Riz blanc cuit.*Repas favori/ }).click();
+  await dialog.getByRole('spinbutton', { name: /Poids en grammes de Poulet poêlé/ }).fill('180');
+  await dialog.getByRole('button', { name: 'Ajouter au journal' }).click();
+  await expect(page.getByRole('button', { name: /Poulet poêlé.*Riz blanc cuit/ })).toHaveCount(2);
+  await page.getByRole('button', { name: /Repas rapides 1 favori/ }).click();
+  await dialog.getByRole('button', { name: /Retirer le favori/ }).click();
+  await expect(dialog.getByText('0/20')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: /Repas rapides 0 favoris/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Poulet poêlé.*Riz blanc cuit/ })).toHaveCount(2);
+});
+
+test('lecture hebdomadaire et accès depuis une journée sans repas', async ({ page }) => {
+  await setupJournal(page);
+  await page.getByRole('button', { name: 'Progression', exact: true }).click();
+  await expect(page.getByText('0/7 jours saisis')).toBeVisible();
+  await expect(page.getByText('La moyenne apparaîtra dès qu’un repas sera enregistré.')).toBeVisible();
+  await page.getByRole('button', { name: /jeudi 14 janvier, aucun repas saisi/ }).click();
+  await expect(page.getByLabel('Choisir la date')).toHaveValue('2027-01-14');
+  const dialog = await openReview(page, '100 g de riz cuit');
+  await dialog.getByRole('button', { name: 'Ajouter au journal' }).click();
+  await page.getByRole('button', { name: 'Progression', exact: true }).click();
+  await expect(page.getByText('1/7 jours saisis')).toBeVisible();
+  await expect(page.getByText('Moyenne des jours saisis')).toBeVisible();
+  await expect(page.getByRole('button', { name: /jeudi 14 janvier, .* kilocalories saisies/ })).toBeVisible();
+  expect(await page.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
