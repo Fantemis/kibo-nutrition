@@ -46,16 +46,30 @@ function previewTargets(){show('Tes objectifs quotidiens',`<p>${goals[draft.goal
 const entries=d=>state.days[d]?.meals??[];
 const totalFor=d=>totals(entries(d).flatMap(m=>m.items));
 const goalFor=d=>state.days[d]?.targets||targets(state.profile);
-const valid=d=>{const v=totalFor(d),t=goalFor(d);return v[0]>=t[0]*.90&&v[0]<=t[0]*1.10&&v[1]>=t[1]*.90};
-function progress(){
- let last='',streak=0,best=0,count=0,all=0,gains={};
- for(const k of Object.keys(state.days).sort()){
-  if(k>today()||!valid(k))continue;
-  streak=last&&shift(last,1)===k?streak+1:1;
-  last=k;best=Math.max(best,streak);count++;
-  gains[k]=20+Math.min(streak-1,4)*5;all+=gains[k];
+// One-time migration preserves already accrued historical XP.
+function legacyCredit(){
+ let last='',streak=0,all=0;
+ for(const d of Object.keys(state.days).sort()){
+  if(d>today())continue;
+  const v=totalFor(d),t=goalFor(d);
+  if(v[0]<t[0]*.90||v[0]>t[0]*1.10||v[1]<t[1]*.90)continue;
+  streak=last&&shift(last,1)===d?streak+1:1;last=d;all+=20+Math.min(streak-1,4)*5
  }
- return {level:1+Math.floor(all/100),xp:all%100,streak:last>=shift(today(),-1)?streak:0,best,count,gains}
+ return all
+}
+function ensureGame(){
+ if(state.game?.version===1)return state.game;
+ state.game=RPG.create(Object.keys(state.days).filter(d=>d<=today()&&entries(d).length),legacyCredit());persist();return state.game
+}
+function progress(){return RPG.progress(ensureGame(),today())}
+function completeQuest(action){
+ const game=ensureGame(),before=progress();
+ if(!RPG.award(game,today(),action))return null;
+ const completed=RPG.settle(game,today()),after=progress();
+ return {gain:after.total-before.total,level:after.level>before.level?after.level:null,completed}
+}
+function questMessage(reward){
+ return reward?.completed?'Expédition terminée · +'+reward.gain+' XP ✨':reward?.level?'Niveau '+reward.level+' atteint · +'+reward.gain+' XP !':reward?.gain?'Quête accomplie · +'+reward.gain+' XP':''
 }
 let savedForm;
 function startDemo(){
@@ -69,8 +83,8 @@ function startDemo(){
  }
  render(true)
 }
-const rules=`<h3>Comment gagner des XP ?</h3><p>Une journée compte si tu atteins entre 90 et 110 % de tes calories et au moins 90 % de tes protéines. Les glucides et les lipides restent des repères.</p><p>Tu gagnes 20 XP le premier jour, puis 5 XP de plus par jour consécutif, jusqu’à 40 XP par jour. Chaque tranche de 100 XP te fait monter d’un niveau.</p><p>Une journée manquée relance la série sans effacer tes XP. Aujourd’hui reste ouvert jusqu’à minuit. Chaque correction recalcule les résultats.</p>`;
-function nav(p){return `<header class="top inapp">${brand}<nav>${[['journal','book-open','Journal'],['progress','chart-no-axes-column-increasing','Progression'],['profile','user-round','Profil']].map(([k,i,l])=>btn('page-'+k,icon(i,19)+l,page===k?'current':'',page===k?'aria-current="page"':'')).join('')}</nav><div class="row">${demo?btn('exit','Quitter la démo','outline'):''}${btn('page-progress',icon('flame',19)+p.streak+' j','streak')}</div></header>`}
+const rules=`<h3>Comment gagner des XP ?</h3><p>Ton aventure récompense la régularité, pas les apports alimentaires : +20 XP pour un repas vérifié et enregistré, +10 XP pour un bilan relu et +10 XP pour un conseil découvert. Chaque action compte une fois par jour ; les trois quêtes rapportent 15 XP supplémentaires. Les missions de la semaine et expéditions rapportent leurs bonus une seule fois.</p><p>Chaque tranche de 100 XP te fait monter d'un niveau. Une pause d'un jour garde ta série ; les expéditions n'ont aucune limite de temps. Tu conserves tes XP même quand tu corriges ou supprimes un repas. Les XP historiques sont préservés.</p><p>Les calories, les macros, le poids et l'objectif alimentaire n'ont aucun effet sur la progression. Continue à ton rythme, sans obligation de remplir toutes les missions.</p>`;
+function nav(p){return `<header class="top inapp">${brand}<nav>${[['journal','book-open','Journal'],['progress','chart-no-axes-column-increasing','Progression'],['adventure','mountain-snow','Aventure'],['profile','user-round','Profil']].map(([k,i,l])=>btn('page-'+k,icon(i,19)+l,page===k?'current':'',page===k?'aria-current="page"':'')).join('')}</nav><div class="row">${demo?btn('exit','Quitter la démo','outline'):''}${btn('page-adventure',icon('flame',19)+p.streak+' j','streak','aria-label="Série à ton rythme : '+p.streak+' jours"')}</div></header>`}
 const shortItems=items=>items.map(x=>esc(x.label||nameOf(x.id))).join(' · ');
 // Les modèles ne contiennent que les valeurs vérifiées, jamais le brouillon de saisie.
 const mealKey=m=>JSON.stringify([m.type,m.items.map(x=>[x.id??null,x.label??null,x.data??null,x.g])]);
@@ -115,33 +129,58 @@ function weekChart(end){
 }
 
 function daily(p){
- const t=goalFor(day),v=totalFor(day),ok=valid(day);
+ const t=goalFor(day),v=totalFor(day);
  const diff=t[0]-v[0],pc=Math.round(v[0]/t[0]*100);
  return `<div class="between heading"><h1>Mon journal</h1><div class="datebar">${ibtn('prev','chevron-left','Jour précédent')}<label>${icon('calendar-days',17)}${day===today()?'Aujourd’hui':dateLabel(day,{day:'numeric',month:'short',year:'numeric'})}<input aria-label="Choisir la date" type="date" id="date" value="${day}" max="${today()}" min="2000-01-01"></label>${ibtn('next','chevron-right','Jour suivant',day>=today()?'disabled':'')}</div></div>
  <div class="grid journalGrid"><section class="card capture"><div class="eyebrow">JOURNAL EXPRESS</div><h2>${icon('sparkles',23)} Qu’as-tu mangé ?</h2><p class="captureIntro">Une phrase suffit. Vérifie ensuite les aliments et les portions.</p>
  <textarea maxlength="650" id="sentence" rows="3" aria-label="Décris ton repas" placeholder="Ex. J’ai mangé 150 g de poulet, 200 g de riz cuit et une pomme.">${esc(drafts[day])}</textarea>
- <div class="between">${btn('manual',icon('plus',18)+'Saisie manuelle','link')}${btn('analyse',icon('sparkles',18)+'Analyser le repas','primary')}</div><div class="quickEntry">${btn('quick',icon('star',19)+'Repas rapides <span>'+favorites().length+' favori'+(favorites().length===1?'':'s')+'</span>'+icon('chevron-right',17),'quickLink')}<span class="quickNote">Favoris et repas récents, prêts à réutiliser.</span></div></section>
+ <div class="between">${btn('manual',icon('plus',18)+'Saisie manuelle','link')}${btn('analyse',icon('sparkles',18)+'Analyser le repas','primary')}</div><div class="quickEntry">${btn('quick',icon('star',19)+'Repas rapides <span>'+favorites().length+' favori'+(favorites().length===1?'':'s')+'</span>'+icon('chevron-right',17),'quickLink')}<span class="quickNote">Favoris et repas récents, prêts à réutiliser.</span></div><div class="questMini">${btn('page-adventure',icon('mountain-snow',19)+' Quêtes du jour <span>'+RPG.dayCount(p.daily)+'/3</span>'+icon('chevron-right',17),'quickLink')}</div></section>
  <section class="summary card"><div class="between"><div><div class="eyebrow">Repères du jour</div><h2>Mes apports</h2></div>${ibtn('rules','circle-help','Règles de progression')}</div>
  <div class="gaugeRow"><div class="ring" style="--pc:${Math.min(pc,100)}%"><div><strong>${fmt(v[0])}</strong><span>/ ${fmt(t[0])} kcal</span></div></div>
  <div class="macros">${macro.slice(1).map((m,n)=>{let i=n+1;return `<div><div class="between"><b>${m}</b><span>${dec(v[i])} / ${fmt(t[i])} g</span></div><div class="track"><i style="width:${Math.min(100,v[i]/t[i]*100)}%;background:${colors[i]}"></i></div></div>`}).join('')}</div></div>
- <div class="result ${ok?'yes':''}">${icon(ok?'circle-check':'target',18)} ${ok?'Journée validée · +'+p.gains[day]+' XP':Math.abs(diff)<1?'Objectif calorique atteint':fmt(Math.abs(diff))+(diff>0?' kcal avant ton objectif':' kcal au-dessus de ton objectif')}</div></section>
+ <div class="result">${icon('target',18)} ${Math.abs(diff)<1?'Repère calorique atteint':fmt(Math.abs(diff))+(diff>0?' kcal avant ton repère':' kcal au-dessus de ton repère')}</div></section>
  <section class="card meals"><div class="between"><h2>Mes repas</h2><span class="count">${entries(day).length}</span></div>${entries(day).length?entries(day).map((m,i)=>btn('meal-'+i,`<span class="pict">${icon(mealIcons[m.type])}</span><span class="copy"><b>${meals[m.type]}</b><small>${shortItems(m.items)}</small></span><span>${fmt(totals(m.items)[0])} kcal</span>`,'meal')).join(''):'<div class="empty">'+icon('utensils',26)+'<p>Aucun repas enregistré pour cette journée.</p></div>'}</section><aside class="art compact"><img src="summit.svg" alt="Kibo en montagne">${xpBox(p)}</aside>
  </div>`
 }
 function progressPage(p){
  const end=day;return `<div class="between heading"><h1>Ma progression</h1>${ibtn('rules','circle-help','Comprendre les niveaux')}</div>
- <div class="grid progressGrid"><section class="card"><div class="eyebrow">Ton aventure</div><h2>Mon parcours</h2><div class="stats">${[[p.streak,'Série en cours','flame'],[p.best,'Record','trophy'],[p.count,'Jours validés','circle-check']].map(([n,s,i])=>`<div>${icon(i,25)}<strong>${n}</strong>${s}</div>`).join('')}</div><p class="hint">Encore ${100-p.xp} XP avant le niveau ${p.level+1}.</p></section>${weekChart(end)}<section class="card"><div class="between"><h2>Historique</h2><div class="row">${ibtn('weekbefore','chevron-left','Semaine précédente')}${ibtn('weekafter','chevron-right','Semaine suivante',day===today()?'disabled':'')}</div></div>
+ <div class="grid progressGrid"><section class="card"><div class="eyebrow">Ton aventure</div><h2>Mon parcours</h2><div class="stats">${[[p.streak,'Série en cours · flexible','flame'],[p.best,'Record','trophy'],[p.count,'Jours actifs','circle-check']].map(([n,s,i])=>`<div>${icon(i,25)}<strong>${n}</strong>${s}</div>`).join('')}</div><p class="hint">Encore ${100-p.xp} XP avant le niveau ${p.level+1}. ${btn('page-adventure','Voir mon aventure','link')}</p></section>${weekChart(end)}<section class="card"><div class="between"><h2>Historique</h2><div class="row">${ibtn('weekbefore','chevron-left','Semaine précédente')}${ibtn('weekafter','chevron-right','Semaine suivante',day===today()?'disabled':'')}</div></div>
  ${Array.from({length:7},(_,i)=>{let k=shift(end,-i);return btn('date-'+k,`<span>${dateLabel(k,{weekday:'short',day:'numeric',month:'short'})}</span><span>${entries(k).length?fmt(totalFor(k)[0])+' kcal':'Aucun repas'}</span><b>${p.gains[k]?'+'+p.gains[k]+' XP':'—'}</b>`,'history')}).join('')}</section>
  <aside class="art compact"><img alt="" src="summit.svg">${xpBox(p)}</aside>
  <section class="card prose progressRules">${rules}</section></div>`
 }
+function foxAccessory(index){
+ const gear=['','<path fill="#9ea7f6" stroke="#484d8c" stroke-width="1.5" d="M7 39q21 13 42 0l-4 9-14-2-2 7-5-7-13 2z"/>','<path fill="#76d4af" stroke="#245f4c" stroke-width="1.5" d="M5 22q23 10 46 0v5q-23 10-46 0z"/><path fill="#8de9b7" d="m41 24 6-14q9 7-1 14z"/>','<path fill="#9cd6f6" stroke="#305d84" stroke-width="1.5" d="M7 39q21 12 42 0l3 12H4z"/><path fill="#e1f4ff" d="m22 46 5-6 7 9z"/>','<path fill="#ffce6d" stroke="#a06115" stroke-width="1.5" d="m12 13 0-9 10 8L28 1l6 11 10-8v9l-4 7H16z"/><circle fill="#fff5c7" cx="28" cy="12" r="3"/>','<path fill="#e7a5ed" stroke="#8b477c" stroke-width="1.5" d="m9 15-3-10 14 6 8-11 8 11 14-6-3 10-4 7H13z"/><path fill="#fff2b0" d="m28 6 3 6-3 6-3-6z"/><path fill="#a898e9" d="M5 42q22 11 46 0l-2 10H7z"/>'];
+ return `<svg aria-hidden="true" class="foxGear" viewBox="0 0 56 52">${gear[index]}</svg>`
+}
+function adventurePage(p){
+ const rank=p.rank,unlocked=p.achievements.filter(a=>a.value>=a.target).length,active=p.expedition,game=ensureGame();
+ const [tipTitle]=RPG.tip(today());
+ const tasks=[['log','book-open','Carnet de route','Enregistre un repas vérifié.','page-journal','Ouvrir mon journal'],['reflect','chart-no-axes-column-increasing','La boussole','Prends un instant pour consulter ton bilan.','showReflect','Relire mon bilan'],['learn','sparkles','Savoir de la forêt',tipTitle,'showLesson','Découvrir le conseil']];
+ const questCount=RPG.dayCount(p.daily);
+ return `<div class="between heading adventureHead"><div><div class="eyebrow">KIBO · L’AVENTURE</div><h1>Mon aventure</h1></div>${ibtn('rules','circle-help','Comprendre les niveaux')}</div>
+ <div class="questHero" style="--rank-color:${rank.color}"><div class="questScenery"><div class="mountainScene"></div><span class="rankOrb rank${p.rankIndex}" aria-hidden="true">${rank.icon}<img src="logo.svg" alt="">${foxAccessory(p.rankIndex)}</span></div>
+ <div class="questHeroCopy"><div class="heroPill"><span>✦</span> NIVEAU ${p.level}</div><h2>${rank.name}</h2><p>${rank.land} · ${fmt(p.total)} XP cumulés</p><div class="questMeter" role="progressbar" aria-label="Progression du niveau" aria-valuenow="${p.xp}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p.xp}%"></i></div><div class="between heroFoot"><span>${p.xp} / 100 XP</span><span>${p.nextRank?'Prochain rang : '+p.nextRank.name+' · niv. '+p.nextRank.level:'Dernier rang atteint'}</span></div>
+ <div class="heroStats"><div><b>${p.streak}</b><span>Série flexible</span></div><div><b>${p.count}</b><span>Jours actifs</span></div><div><b>${unlocked}/${p.achievements.length}</b><span>Trophées</span></div></div></div></div>
+ <div class="adventureGrid"><section class="card missionCard"><div class="between"><div><div class="eyebrow">RENDEZ-VOUS DU JOUR</div><h2>Quêtes quotidiennes</h2></div><span class="questBadge">${questCount}/3</span></div><p>Une petite action suffit. Aucune obligation de tout compléter.</p>
+ ${tasks.map(([key,i,title,desc,action,label])=>`<article class="questRow ${p.daily[key]?'finished':''}"><span class="questIcon">${icon(p.daily[key]?'check':i,21)}</span><div class="questCopy"><h3>${title}</h3><p>${desc}</p><small>+${RPG.actions[key]} XP</small></div>${p.daily[key]?'<span class="doneTag">Acquis</span>':btn(action,label,'questBtn')}</article>`).join('')}
+ <div class="bonusStrip">${icon('star',21)} <span><b>Bonus trio · +15 XP</b><small>${questCount===3?'Toutes les quêtes sont terminées !':'Bonus facultatif pour les trois quêtes.'}</small></span>${questCount===3?'✓':''}</div></section>
+ <section class="card missionCard"><div class="between"><div><div class="eyebrow">SEMAINE EN COURS</div><h2>Quêtes hebdomadaires</h2></div><span class="questBadge">${p.weekly.filter(q=>q.value>=q.target).length}/4</span></div><p>Les récompenses se débloquent automatiquement, sans objectif calorique.</p>
+ ${p.weekly.map(q=>`<div class="weeklyQuest"><span class="questIcon">${icon(q.icon,20)}</span><div><div class="between"><b>${q.label}</b><span class="weeklyXp">+${q.xp} XP</span></div><small>${q.desc}</small><div class="questMeter" role="progressbar" aria-label="${q.label}" aria-valuenow="${Math.min(q.value,q.target)}" aria-valuemin="0" aria-valuemax="${q.target}"><i style="width:${Math.min(100,q.value/q.target*100)}%"></i></div><small>${Math.min(q.value,q.target)}/${q.target} ${q.value>=q.target?'· Acquis':''}</small></div></div>`).join('')}</section></div>
+ <section class="card expeditionCard"><div class="between"><div><div class="eyebrow">LA CARTE DES SENTIERS</div><h2>Expéditions</h2></div><span class="questBadge">${p.completed}/3</span></div><p>Choisis ton voyage. Avance les jours où tu es actif, avec des pauses libres : aucun délai de fin.</p>
+ <div class="expeditionGrid">${RPG.journeys.map((j,i)=>{const done=!!game.journeys[i]?.done,isActive=active?.index===i,value=done?j.steps:isActive?active.value:0;return `<article class="expeditionTile ${isActive?'activeJourney':''}"><span class="expIcon">${j.icon}</span><div class="eyebrow">Format suggéré ${j.days} jours</div><h3>${j.name}</h3><p>${j.steps} journées actives, à ton rythme.</p><div class="pathDots" aria-hidden="true">${Array.from({length:j.steps},(_,n)=>`<i class="${n<value?'passed':''}"></i>`).join('')}</div><div class="between journeyMeta"><span>${value}/${j.steps} étapes</span><b>+${j.xp} XP</b></div>${done?'<span class="doneTag">Expédition terminée</span>':isActive?`<span class="doneTag">En cours${active.start>today()?' · départ demain':''}</span>`:btn('journey-'+i,active?'Une autre expédition est en cours':'Commencer '+j.name,'questBtn',active?'disabled':'')}</article>`}).join('')}</div></section>
+ <section class="card achievementCard"><div class="between"><div><div class="eyebrow">MON COMPAGNON</div><h2>Trophées & évolutions</h2></div><span class="questBadge">${unlocked}/8</span></div><div class="achievementGrid">${p.achievements.map(a=>`<article class="achievement ${a.value>=a.target?'earned':''}"><span aria-hidden="true" class="achievementIcon">${a.icon}</span><div><h3>${a.name}</h3><small>${a.desc}</small><span class="achievementStatus">${a.value>=a.target?'Débloqué ✓':Math.min(a.value,a.target)+'/'+a.target}</span></div></article>`).join('')}</div>
+ <h3 class="rankHeading">Les formes de Kibo</h3><div class="rankGrid">${RPG.ranks.map(r=>`<div class="rankChip ${p.level>=r.level?'earned':''}" style="--rank-chip:${r.color}"><span aria-hidden="true">${r.icon}</span><b>${r.name}</b><small>Niv. ${r.level} · ${p.level>=r.level?'Acquis':'À découvrir'}</small></div>`).join('')}</div></section>
+ <section class="card prose adventureRules">${rules}</section>`
+}
+
 function profilePage(){
  let a=state.profile;return `<div class="heading"><h1>Mon profil</h1></div><div class="grid"><section class="card"><h2>${esc(a.name)||'Mon programme'}</h2><p>${a.age} ans · ${a.height} cm · ${dec(a.weight)} kg</p><p>${goals[a.goal][1]} · Activité ${activities[a.active][1].toLowerCase()}</p>${targetList(targets(a))}${btn('edit','Modifier mon profil','primary wide')}</section>
  <section class="card prose"><h2>Mes données</h2><p>Le profil, les repas, les favoris et les niveaux sont conservés dans le stockage local de ce navigateur. Ils ne sont pas synchronisés entre appareils. Effacer les données du navigateur les supprimera.</p><details><summary>Calcul des objectifs</summary>${infoText}</details><details><summary>Analyse des repas et sources</summary><p>Un modèle local de classification par plus proche voisin compare les mots de ton repas aux noms et synonymes des aliments. Les quantités sont calculées à partir des unités ou de portions usuelles. Si tu ne donnes aucune quantité, Kibo peut proposer la médiane de tes 2 à 5 portions pesées ou corrigées les plus proches sur 90 jours, en privilégiant le même type de repas. Les recettes et les marques peuvent varier. Vérifie toujours les résultats.</p><p>Source : <a href="https://ciqual.anses.fr/" target="_blank" rel="noopener">Anses, table Ciqual 2020</a>, 3 092 références exploitables. Énergie manquante estimée avec les facteurs 4/4/9, traces comptées à zéro et valeurs sous seuil à mi-seuil. Skyr et whey sont deux profils indicatifs ajoutés. Les liquides sont approximés à 1 g/ml.</p></details>${demo?'':btn('delete','Effacer mes données','link danger')}</section></div>`
 }
 function render(up=false){
  if(!state||editing)setup();else{
- let p=progress();app.innerHTML=nav(p)+`<main class="dashboard">${demo?'<div class="demo">Mode démo · Données fictives, modifications temporaires</div>':''}${page==='journal'?daily(p):page==='progress'?progressPage(p):profilePage()}</main>`;
+ let p=progress();app.innerHTML=nav(p)+`<main class="dashboard">${demo?'<div class="demo">Mode démo · Données fictives, modifications temporaires</div>':''}${page==='journal'?daily(p):page==='progress'?progressPage(p):page==='adventure'?adventurePage(p):profilePage()}</main>`;
  if($('#sentence'))$('#sentence').oninput=e=>drafts[day]=e.target.value;
  if($('#date'))$('#date').onchange=e=>{if(e.target.value&&e.target.validity.valid){day=e.target.value;render()}}
  }
@@ -184,14 +223,15 @@ function updateTotal(){
  $('#save').disabled=!review.items.length||!!modal.querySelector('.mass input:invalid')
 }
 function saveMeal(remove=false){
- const p=progress(),r=review;
+ const r=review;
  const rec=state.days[day]??={targets:targets(state.profile),meals:[]};
  let item={items:r.items,type:r.type};
  if(remove)rec.meals.splice(r.index,1);else if(r.index<0){rec.meals.push(item);delete drafts[day]}else rec.meals[r.index]=item;
  if(!rec.meals.length)delete state.days[day];
  if(!remove&&r.remember)rememberMeal(item);
- persist();modal.close();render();let next=progress();
- notify(next.level>p.level?'Bravo, niveau '+next.level+' atteint !':next.gains[day]&&!p.gains[day]?'Journée validée · +'+next.gains[day]+' XP':remove?'Repas supprimé':'Repas enregistré')
+ const reward=remove?null:completeQuest('log');
+ persist();modal.close();render();
+ notify(remove?'Repas supprimé · XP conservés':questMessage(reward)||'Repas enregistré')
 }
 let ready=false;
 async function loadFoods(){
@@ -209,6 +249,14 @@ async function act(a){
   return editMeal(-1,adaptPortions(parseMeal(t),state.days,day,currentMeal(t)))
   }
  }
+ if(action==='journey'){
+  if(RPG.startJourney(ensureGame(),k,today())){persist();render();notify('Expédition lancée ! À ton rythme.')}
+  return
+ }
+ if(action==='quest'&&(n==='reflect'||n==='learn')){
+  const reward=completeQuest(n);if(reward){persist();modal.close();render();notify(questMessage(reward))}
+  return
+ }
  if(action==='pick'){draft[step===0?'goal':'active']=k;document.querySelectorAll('.choice').forEach((el,i)=>el.setAttribute('aria-pressed',i===k));return}
  if(action==='page'){page=n;render(true);return}
  if(action==='date'){page='journal';day=a.slice(5);render(true);return}
@@ -222,7 +270,7 @@ async function act(a){
  case 'quick':return quickList();
  case 'additem':return drawReview($('#addbox').hidden);
  case 'saveMeal':return saveMeal();
- case 'removeMeal':return show('Supprimer ce repas ?',`<p>Les apports et les XP de la journée seront recalculés.</p><div class="actions">${btn('review','Annuler')}${btn('eraseMeal','Supprimer','primary')}</div>`);
+ case 'removeMeal':return show('Supprimer ce repas ?',`<p>Les apports seront recalculés. Tes XP déjà gagnés restent acquis.</p><div class="actions">${btn('review','Annuler')}${btn('eraseMeal','Supprimer','primary')}</div>`);
  case 'review':return drawReview();
  case 'eraseMeal':return saveMeal(true);
  case 'back':if(step===1)rememberBio();step--;break;
@@ -231,11 +279,14 @@ async function act(a){
  case 'startOver':modal.close();step=0;break;
  case 'close':return modal.close();
  case 'rules':return show('Jours et niveaux',rules);
+ case 'showLesson':{const [title,description]=RPG.tip(today());return show('Conseil du jour',`<div class="lesson"><span>📖</span><h3>${title}</h3><p>${description}</p></div>${btn('quest-learn','J’ai découvert ce conseil · +10 XP','primary wide')}`)}
+ case 'showReflect':return show('Relire mon bilan',`<p>Prends un instant pour observer ton journal. Vérifie que les entrées correspondent à ce dont tu te souviens. Il ne s’agit pas de juger les quantités.</p><div class="lesson"><span>🧭</span><h3>${weekOverview(today()).logged.length}/7 jours renseignés</h3><p>Tu peux corriger les repas à tout moment. Les jours non renseignés ne sont pas assimilés à zéro.</p></div>${btn('quest-reflect','J’ai relu mon bilan · +10 XP','primary wide')}`);
+
  case 'edit':editing=true;draft=clone(state.profile);step=0;break;
  case 'cancel':editing=false;break;
  case 'confirmProfile':
  modal.close();state=state||{days:{}};state.profile=clone(draft);if(state.days[today()])state.days[today()].targets=targets(draft);
- persist();editing=false;day=today();page='journal';break;
+ ensureGame();persist();editing=false;day=today();page='journal';break;
  case 'delete':return show('Effacer tes données ?',`<p>Ton profil, tes favoris, ton historique et ta progression seront définitivement supprimés de ce navigateur.</p><div class="actions">${btn('close','Annuler')}${btn('erase','Tout effacer','primary')}</div>`);
  case 'erase':localStorage.removeItem(storage);modal.close();state=null;draft={goal:0,active:2};step=0;drafts={};break;
  case 'prev':if(day>'2000-01-01')day=shift(day,-1);break;

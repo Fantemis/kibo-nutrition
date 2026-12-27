@@ -115,7 +115,7 @@ test('démo, XP, historique et isolation des données fictives', async ({ page }
   await expect(page.getByText(/Mode démo.*Données fictives/)).toBeVisible();
   await page.getByRole('button', { name: 'Progression', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Ma progression' })).toBeVisible();
-  await expect(page.getByText('Niveau 2', { exact: true })).toBeVisible();
+  await expect(page.getByText('Niveau 3', { exact: true })).toBeVisible();
   await expect(page.getByText(/Série en cours/)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Historique' })).toBeVisible();
   await page.getByRole('button', { name: 'Semaine précédente' }).click();
@@ -166,4 +166,54 @@ test('lecture hebdomadaire et accès depuis une journée sans repas', async ({ p
   await expect(page.getByText('Moyenne des jours saisis')).toBeVisible();
   await expect(page.getByRole('button', { name: /jeudi 14 janvier, .* kilocalories saisies/ })).toBeVisible();
   expect(await page.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test('aventure : XP indépendants des calories, quêtes, trophées et persistance', async ({ page }) => {
+  await setupJournal(page);
+  await page.getByRole('button', { name: 'Aventure', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Mon aventure' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Renardeau' })).toBeVisible();
+  await expect(page.getByText('0 XP cumulés', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Commencer La forêt des lucioles' }).click();
+  await expect(page.getByText('En cours', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Découvrir le conseil' }).click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /J’ai découvert ce conseil/ }).click();
+  await page.getByRole('button', { name: 'Relire mon bilan' }).click();
+  await dialog.getByRole('button', { name: /J’ai relu mon bilan/ }).click();
+  await expect(page.getByText('20 XP cumulés', { exact: false })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Aventure', exact: true }).click();
+  await expect(page.getByText('20 XP cumulés', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Ouvrir mon journal' }).click();
+  await openReview(page,'100 g de riz cuit');
+  await dialog.getByRole('button',{name:'Ajouter au journal'}).click();
+  await page.getByRole('button',{name:'Aventure',exact:true}).click();
+  await expect(page.getByText('55 XP cumulés',{exact:false})).toBeVisible();
+  await expect(page.getByText('Toutes les quêtes sont terminées !')).toBeVisible();
+  await expect(page.getByText('1/3 étapes',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Journal',exact:true}).click();
+  await page.getByRole('button',{name:/Riz blanc cuit.*kcal/}).click();
+  await dialog.getByRole('button',{name:'Supprimer le repas'}).click();
+  await dialog.getByRole('button',{name:'Supprimer',exact:true}).click();
+  await page.getByRole('button',{name:'Aventure',exact:true}).click();
+  await expect(page.getByText('55 XP cumulés',{exact:false})).toBeVisible();
+  expect(await page.locator('html').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+});
+
+test('migration locale : les anciens repas et niveaux restent accessibles', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(() => {
+    const history=Object.fromEntries(['2027-01-10','2027-01-11','2027-01-12','2027-01-13','2027-01-14'].map(date=>[date,{targets:[2000,110,210,60],meals:[{type:1,items:[{label:'Test',g:100,data:[2000,110,210,60]}]}]}]));
+    localStorage.setItem('kibo-v1',JSON.stringify({profile:{name:'Migration test',height:180,weight:75,age:30,sex:'M',active:2,goal:2},days:history}));
+  });
+  await page.reload();
+  await page.getByRole('button',{name:'Aventure',exact:true}).click();
+  await expect(page.getByText('Jours actifs',{exact:true})).toBeVisible();
+  const xp=await page.getByText(/XP cumulés/).innerText();
+  await page.reload();
+  await page.getByRole('button',{name:'Aventure',exact:true}).click();
+  await expect(page.getByText(/XP cumulés/)).toHaveText(xp);
+  await page.getByRole('button',{name:'Profil',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Migration test'})).toBeVisible();
 });
