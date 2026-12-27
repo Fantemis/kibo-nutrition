@@ -2,7 +2,9 @@
 
 Application web de suivi nutritionnel conçue pour la prise de masse, la sèche et le maintien. Kibo transforme une description de repas en estimation des apports, propose une correction manuelle, et valorise la régularité via une progression gamifiée.
 
-[▶ Essayer la démo interactive](https://fantemis.github.io/kibo-nutrition/) · Sans compte ni clé API.
+[▶ **Voir la démo publique · données fictives uniquement**](https://fantemis.github.io/kibo-nutrition/)
+
+L’utilisation réelle est réservée au propriétaire, après authentification GitHub côté serveur. Aucun compte public ni création de profil réel ne sont proposés sur GitHub Pages. Les modifications de la démo disparaissent à la réinitialisation ou à l’actualisation.
 
 ## Fonctionnalités
 
@@ -24,7 +26,7 @@ Prérequis : Python 3 (pour servir le site en HTTP) et un navigateur moderne. Au
 python3 -m http.server 8000 --directory dist
 ```
 
-Ouvrir <http://localhost:8000>, puis sélectionner « Voir la démo » pour explorer l’interface sans saisir de données personnelles.
+Ouvrir <http://localhost:8000>, pour explorer directement la démo sans saisir de données personnelles.
 
 Il faut lancer un serveur HTTP plutôt qu’ouvrir directement le fichier HTML : le navigateur charge la table nutritionnelle JSON localement avec `fetch()`.
 
@@ -99,7 +101,7 @@ Neuf parcours E2E sont exécutés sur deux configurations Chromium (bureau et é
 6. Persistance des favoris, duplication avec correction et retrait sans supprimer le journal.
 7. Vue hebdomadaire, navigation vers un jour non renseigné et calcul de la moyenne après saisie.
 8. Quêtes, expédition, gains XP indépendants des apports, conservation après suppression de repas.
-9. Migration locale vers V3 sans perte de profil ni de progression.
+9. Coffre propriétaire chiffré, déconnexion, refus des routes protégées sans session et isolation de la démo.
 
 Les tests utilisent des contextes navigateur vierges, une date stable et des données fictives. Ils sont exécutés sous un sous-chemin local pour détecter les erreurs de chemins relatifs des futurs sites GitHub Pages. Les échecs conservent les captures et traces Playwright ; les rapports générés et dépendances ne sont pas suivis dans Git.
 
@@ -121,3 +123,15 @@ Pour protéger la qualité sur `main`, configurer une règle de branche/ruleset 
 ## Aventure et migration V3
 
 Les actions quotidiennes sont idempotentes, horodatées par jour civil local et ne sont jamais recalculées sur les apports. Les anciennes données restent dans `kibo-v1`; la migration initiale conserve au minimum les XP historiques et crédite les jours déjà renseignés. Les bonus acquis et les expéditions terminées ne sont pas annulés par une correction ou un jour de pause. Une expédition peut se poursuivre au-delà de son format suggéré, sans échéance. Les données de démonstration restent temporaires.
+
+## Accès propriétaire (Vercel)
+
+Le déploiement privé utilise une Vercel Function et une application OAuth dédiée GitHub. Seul l’identifiant vérifié du propriétaire (Fantemis) est autorisé ; le nom de compte n’est pas utilisé comme preuve. L’application n’offre ni inscription ni connexion publique. L’authentification est refusée par défaut sans configuration complète.
+
+Configurer côté serveur uniquement, pour le domaine de production HTTPS vérifié :
+
+- `KIBO_OWNER_ORIGIN` : origine HTTPS sans barre finale.
+- `KIBO_GITHUB_CLIENT_ID` et `KIBO_GITHUB_CLIENT_SECRET` : application OAuth GitHub dédiée, callback exact `<origine>/auth/callback`.
+- `KIBO_SESSION_SECRET` et `KIBO_DATA_SECRET` : deux secrets indépendants de 32 octets représentés par 64 caractères hexadécimaux. Ne jamais les versionner.
+
+Le journal reste local au navigateur, chiffré avec AES-GCM ; aucune donnée de santé n’est envoyée au serveur. La clé de coffre est livrée uniquement avec une session propriétaire valide. Ne pas changer le secret de données sans sauvegarde : cela rendrait les anciens journaux illisibles. Un ancien profil du site public ou privé n’est pas copié automatiquement et demeure intouché. L’accès propriétaire n’est utilisable qu’après activation OAuth et validation du déploiement.

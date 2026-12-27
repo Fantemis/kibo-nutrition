@@ -1,7 +1,7 @@
 const { defineConfig, devices } = require('@playwright/test');
 
 const origin = 'http://127.0.0.1:4173';
-const baseURL = origin + '/dist/';
+const baseURL = origin + '/';
 const executablePath = process.env.PW_CHROMIUM_EXECUTABLE_PATH;
 
 module.exports = defineConfig({
@@ -28,7 +28,7 @@ module.exports = defineConfig({
   // Le sous-chemin reproduit la structure d'un projet GitHub Pages.
   webServer: {
     command: 'npm run serve:test',
-    url: baseURL,
+    url: baseURL + 'dist/',
     reuseExistingServer: false,
     timeout: 30_000
   },
