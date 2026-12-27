@@ -40,5 +40,13 @@ assert.equal(progress().level,3);assert.equal(progress().streak,6);assert.equal(
 rec.meals.pop();assert.equal(progress().level,2);assert.equal(progress().streak,5);
 assert.equal(shift('2026-03-29',1),'2026-03-30');
 assert.equal(shift('2027-01-01',-1),'2026-12-31');
+const copied=clone(entries(today())[0]);
+rememberMeal(copied);rememberMeal(copied);assert.equal(favorites().length,1);
+copied.items[0].g+=10;assert.notEqual(mealKey(copied),mealKey(favorites()[0]));
+assert.ok(recentMeals(today()).length<=5);
+state.days={};
+assert.equal(weekOverview(today()).mean,null);
+state.days[today()]={targets:targets(state.profile),meals:[copied]};
+assert.deepEqual(weekOverview(today()).mean,totals(copied.items));
 console.log('Tests OK');
 `);
