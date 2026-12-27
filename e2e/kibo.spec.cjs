@@ -1,0 +1,130 @@
+const { test: base, expect } = require('@playwright/test');
+
+// Chaque test Playwright reçoit un contexte navigateur neuf et indépendant.
+// Toutes les données ci-dessous sont synthétiques.
+const test = base.extend({
+  page: async ({ page }, use) => {
+    const uncaughtErrors = [];
+    page.on('pageerror', error => uncaughtErrors.push(error.message));
+    await page.clock.setFixedTime(new Date('2027-01-15T12:00:00+01:00'));
+    await use(page);
+    expect(uncaughtErrors, 'Erreurs JavaScript non interceptées').toEqual([]);
+  }
+});
+
+async function startProfile(page, options = {}) {
+  const { goal = 'Maintien', weight = '80', height = '180' } = options;
+  await page.goto('./');
+  await expect(page.getByRole('heading', { name: /Quel est ton objectif/ })).toBeVisible();
+  await page.getByRole('button', { name: new RegExp(goal) }).click();
+  await page.getByRole('button', { name: 'Continuer', exact: true }).click();
+  await page.getByLabel(/Prénom/).fill('Profil test');
+  await page.getByLabel('Sexe pour le calcul').selectOption('M');
+  await page.getByLabel(/Âge/).fill('35');
+  await page.getByLabel(/Taille/).fill(height);
+  await page.getByLabel(/Poids/).fill(weight);
+  await page.getByRole('button', { name: 'Continuer', exact: true }).click();
+}
+
+async function setupJournal(page) {
+  await startProfile(page);
+  await page.getByRole('button', { name: /Modérée/ }).click();
+  await page.getByRole('button', { name: 'Voir mes objectifs' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Tes objectifs quotidiens' })).toBeVisible();
+  await expect(dialog.getByText(/2\s?720 kcal/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Ouvrir mon journal' }).click();
+  await expect(page.getByRole('heading', { name: 'Mon journal' })).toBeVisible();
+}
+
+async function openReview(page, text) {
+  await page.getByRole('textbox', { name: 'Décris ton repas' }).fill(text);
+  await page.getByRole('button', { name: 'Analyser le repas' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Vérifie ton repas' })).toBeVisible();
+  return dialog;
+}
+
+test('questionnaire, objectifs calculés et profil persistant', async ({ page }) => {
+  await setupJournal(page);
+  await page.getByRole('button', { name: 'Profil', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Mon profil' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Profil test' })).toBeVisible();
+  await expect(page.getByText(/2\s?720 kcal/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Mon journal' })).toBeVisible();
+  await page.getByRole('button', { name: 'Profil', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Profil test' })).toBeVisible();
+});
+
+test('déficit refusé en cas de rapport poids/taille insuffisant', async ({ page }) => {
+  await startProfile(page, { goal: 'Sèche', weight: '50', height: '180' });
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Objectif à revoir' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Revoir mon objectif' }).click();
+  await expect(page.getByRole('heading', { name: /Quel est ton objectif/ })).toBeVisible();
+});
+
+test('analyse locale, correction, enregistrement et suppression d’un repas', async ({ page }) => {
+  await setupJournal(page);
+  const dialog = await openReview(page, '150 g de poulet, 200 g de riz cuit et une pomme');
+  await expect(dialog.getByRole('spinbutton', { name: /Poids en grammes de Poulet poêlé/ })).toHaveValue('150');
+  await expect(dialog.getByRole('spinbutton', { name: /Poids en grammes de Riz blanc cuit/ })).toHaveValue('200');
+  await expect(dialog.getByRole('spinbutton', { name: /Poids en grammes de Pomme/ })).toHaveValue('150');
+  await dialog.getByRole('spinbutton', { name: /Poids en grammes de Poulet poêlé/ }).fill('180');
+  await dialog.getByRole('button', { name: 'Ajouter au journal' }).click();
+  const meal = page.getByRole('button', { name: /Poulet poêlé.*Riz blanc cuit.*Pomme.*618 kcal/ });
+  await expect(meal).toBeVisible();
+  await page.reload();
+  await expect(meal).toBeVisible();
+  await meal.click();
+  await expect(dialog.getByRole('spinbutton', { name: /Poids en grammes de Poulet poêlé/ })).toHaveValue('180');
+  await dialog.getByRole('button', { name: 'Supprimer le repas' }).click();
+  await dialog.getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await expect(page.getByText('Aucun repas enregistré pour cette journée.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Aucun repas enregistré pour cette journée.')).toBeVisible();
+});
+
+test('ajout manuel à partir d’une étiquette et effacement des données', async ({ page }) => {
+  await setupJournal(page);
+  await page.getByRole('button', { name: 'Saisie manuelle' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText('Créer un aliment à partir d’une étiquette', { exact: true }).click();
+  await dialog.getByLabel('Nom de l’aliment').fill('Aliment test');
+  await dialog.getByLabel('kcal', { exact: true }).fill('200');
+  await dialog.getByLabel('Protéines (g)').fill('10');
+  await dialog.getByLabel('Glucides (g)').fill('20');
+  await dialog.getByLabel('Lipides (g)').fill('9');
+  await dialog.getByRole('button', { name: 'Ajouter cet aliment' }).click();
+  await dialog.getByRole('button', { name: 'Ajouter au journal' }).click();
+  await expect(page.getByRole('button', { name: /Aliment test.*200 kcal/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Profil', exact: true }).click();
+  await page.getByRole('button', { name: 'Effacer mes données' }).click();
+  await dialog.getByRole('button', { name: 'Tout effacer' }).click();
+  await expect(page.getByRole('heading', { name: /Quel est ton objectif/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /Quel est ton objectif/ })).toBeVisible();
+});
+
+test('démo, XP, historique et isolation des données fictives', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Voir la démo' }).click();
+  await expect(page.getByText(/Mode démo.*Données fictives/)).toBeVisible();
+  await page.getByRole('button', { name: 'Progression', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Ma progression' })).toBeVisible();
+  await expect(page.getByText('Niveau 2', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Série en cours/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Historique' })).toBeVisible();
+  await page.getByRole('button', { name: 'Semaine précédente' }).click();
+  await page.getByRole('button', { name: 'Semaine suivante' }).click();
+  await page.getByRole('button', { name: 'Journal', exact: true }).click();
+  await page.getByRole('button', { name: 'Jour précédent' }).click();
+  await expect(page.getByLabel('Choisir la date')).toHaveValue('2027-01-14');
+  await page.getByRole('button', { name: 'Jour suivant' }).click();
+  await expect(page.getByLabel('Choisir la date')).toHaveValue('2027-01-15');
+  await page.getByRole('button', { name: 'Quitter la démo' }).click();
+  await expect(page.getByRole('heading', { name: /Quel est ton objectif/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /Quel est ton objectif/ })).toBeVisible();
+});
