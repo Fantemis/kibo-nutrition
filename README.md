@@ -2,12 +2,16 @@
 
 Application web de suivi nutritionnel conçue pour la prise de masse, la sèche et le maintien. Kibo transforme une description de repas en estimation des apports, propose une correction manuelle, et valorise la régularité via une progression gamifiée.
 
+[▶ Essayer la démo interactive](https://fantemis.github.io/kibo-nutrition/) · Sans compte ni clé API.
+
 ## Fonctionnalités
 
 - Questionnaire de profil, d’activité et d’objectif ; estimation personnalisée des calories, protéines, glucides et lipides.
 - Saisie de repas en français, recherche d’aliments, unités et portions usuelles, distinction cru/cuit pour certains aliments.
 - Vérification des quantités, ajout d'aliments à partir d'une étiquette nutritionnelle, édition et suppression.
 - Journal quotidien, historique, suivi des séries et niveaux d’expérience.
+- Journal express réorganisé pour mobile et bureau, avec 20 repas favoris et les cinq repas distincts les plus récents, réutilisables après validation des portions.
+- Vue hebdomadaire interactive : jours renseignés, barres d’apports et moyennes calculées uniquement sur les jours saisis.
 - Démo interactive avec des **données entièrement fictives**, sans les enregistrer dans le navigateur.
 - Traitement et stockage dans le navigateur, sans base de données distante.
 
@@ -53,7 +57,7 @@ Les tests couvrent les références et leurs valeurs, l’analyse de description
 
 ## Données, confidentialité et limites
 
-Le profil et le journal utilisent `localStorage` : leurs données restent sur le navigateur et peuvent être effacées depuis l’application. Elles ne sont ni incluses dans ce dépôt public, ni synchronisées entre appareils. En mode démo, les modifications sont temporaires.
+Le profil, le journal et les favoris utilisent `localStorage` : leurs données restent sur le navigateur et peuvent être effacées depuis l’application. Elles ne sont ni incluses dans ce dépôt public, ni synchronisées entre appareils. En mode démo, les modifications sont temporaires.
 
 Les estimations peuvent être moins précises pour les recettes complexes, les portions imprécises et les aliments de marque. L’application est destinée aux adultes ; elle ne remplace ni une consultation médicale ni un accompagnement diététique. Toujours vérifier les quantités et valeurs avant enregistrement.
 
@@ -83,13 +87,15 @@ npm run check                # Tous les contrôles (navigateur installé)
 
 Sous Linux, si des bibliothèques système manquent, installer Chromium avec les dépendances requises : `npx playwright install --with-deps chromium`. En option, pour un navigateur Chromium **déjà installé** et compatible, utiliser `PW_CHROMIUM_EXECUTABLE_PATH` en environnement local. Par défaut, Playwright utilise son navigateur verrouillé.
 
-Cinq parcours E2E sont exécutés sur deux configurations Chromium (bureau et émulation mobile) :
+Sept parcours E2E sont exécutés sur deux configurations Chromium (bureau et émulation mobile) :
 
 1. Création d'un profil, calcul des objectifs et persistance après actualisation.
 2. Refus d'un objectif de déficit lorsque le rapport poids/taille est trop faible.
 3. Analyse d'un repas, correction des quantités, enregistrement et suppression.
 4. Ajout manuel depuis une étiquette puis effacement complet du profil et de l'historique.
 5. Mode démo, XP, historique, changement de date et isolation des données fictives.
+6. Persistance des favoris, duplication avec correction et retrait sans supprimer le journal.
+7. Vue hebdomadaire, navigation vers un jour non renseigné et calcul de la moyenne après saisie.
 
 Les tests utilisent des contextes navigateur vierges, une date stable et des données fictives. Ils sont exécutés sous un sous-chemin local pour détecter les erreurs de chemins relatifs des futurs sites GitHub Pages. Les échecs conservent les captures et traces Playwright ; les rapports générés et dépendances ne sont pas suivis dans Git.
 

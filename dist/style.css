@@ -193,3 +193,68 @@ body{min-width:0}
 }
 @media(max-width:380px){.setup .xp{padding:0 6px 6px 0}.setup .xp>svg{width:25px}.setup .art{aspect-ratio:2.45}.bio{gap:10px}}
 .bio>.hint{grid-column:1/-1}
+
+/* V2 — Journal express, bibliothèque de repas et lecture hebdomadaire. */
+:root{--accent:#bb4218;--orange:#ce4718;--paper:#f8f6f1;--line:#e7e2d9}
+body{background:radial-gradient(ellipse at 85% 0%,#fbead7 0%,transparent 42%),var(--paper)}
+.primary:hover:not(:disabled){background:#b93a13}
+.dashboard{max-width:1120px}
+.heading{margin-bottom:20px}
+.card{box-shadow:0 6px 24px #64411b08}
+.eyebrow{font-size:.72rem;letter-spacing:.085em;text-transform:uppercase;font-weight:800;color:#99562d;margin-bottom:8px}
+.capture{background:linear-gradient(130deg,#fffdfa,#fff9f1);border-color:#f0d7c0}
+.capture .captureIntro{margin:8px 0 0;font-size:.88rem}
+.capture textarea{margin-top:15px;min-height:110px;background:#fff;border-color:#e4d8c8}
+.quickEntry{border-top:1px solid #efdfd0;margin-top:18px;padding-top:13px}
+.quickLink{width:100%;justify-content:flex-start;gap:8px;text-align:left;min-height:42px;color:var(--accent);font-size:.92rem}
+.quickLink span{margin-left:auto;border-radius:20px;padding:4px 9px;background:#fff0df;font-size:.79rem;white-space:nowrap;color:#85421a}
+.quickNote{display:block;color:var(--sub);font-size:.83rem;margin:4px 0 0 27px}
+.quickHeading{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:18px;margin:20px 0 8px}
+.quickHeading span{margin-left:auto;color:var(--sub);font-size:.85rem;font-weight:600;letter-spacing:0}
+.quickMeal{justify-content:flex-start;text-align:left;border-bottom:1px solid var(--line);width:100%;padding:11px 1px;gap:10px}
+.quickMeal .pict{width:38px;height:38px;border-radius:10px}
+.quickMeal .copy small{overflow-wrap:anywhere;font-size:.82rem}
+.quickMeal:hover{color:var(--accent);background:#fffaf5}
+.quickRow{display:flex;gap:3px;align-items:center}
+.quickRow .quickMeal{flex:1;min-width:0}
+.quickRow .icon{min-width:40px;min-height:42px;color:#8f4a19}
+.quickEmpty{background:#f7f5f0;padding:14px;border-radius:12px;color:#6b6259;font-size:.88rem}
+.rememberMeal{display:flex;align-items:flex-start;gap:12px;border:1px solid #ead8c3;background:#fffaf1;border-radius:13px;padding:14px;margin-top:16px;font-weight:700;font-size:.95rem;cursor:pointer}
+.rememberMeal input{width:20px;height:20px;flex:none;margin:1px 0 0;accent-color:var(--accent);padding:0}
+.rememberMeal span svg{vertical-align:-3px;color:var(--accent)}
+.rememberMeal small{display:block;font-weight:400;margin-top:5px}
+.coverage{border-radius:20px;padding:6px 11px;background:#e6f4ea;color:#296749;letter-spacing:0;font-size:.78rem;font-weight:750;white-space:nowrap}
+.weekDays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin:20px 0}
+.weekDay{display:grid;justify-items:center;min-width:0;gap:8px;padding:5px 1px;border-radius:10px;font-size:.78rem;color:#615b54}
+.weekDay:hover{background:#f7f4ed}
+.weekDay b{height:20px;display:grid;place-items:center;color:#8c857b}
+.weekBar{height:95px;width:100%;max-width:40px;border-radius:12px;border:1px dashed #dcd5ca;display:flex;align-items:flex-end;overflow:hidden;background:#fbfaf7}
+.weekBar.recorded{border:0;background:#f1e8db}
+.weekBar.recorded i{background:linear-gradient(#eaa864,#c45b33);width:100%;border-radius:10px}
+.weekBar.recorded + b{color:#267358}
+.weekMean{margin-top:16px;padding:15px 16px 3px;border-radius:14px;background:#f8f6f1}
+.progressRules{grid-column:1/-1}
+.datebar label:focus-within{outline:2px solid var(--orange);outline-offset:3px;border-radius:4px}
+.icon{min-height:40px;min-width:40px}
+@media(min-width:901px){
+ .journalGrid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"capture summary" "meals art";align-items:stretch}
+ .journalGrid .summary{grid-area:summary}.journalGrid .capture{grid-area:capture}.journalGrid .meals{grid-area:meals}.journalGrid .compact{grid-area:art;min-height:270px}
+ .summary .gaugeRow{margin-top:32px;margin-bottom:26px}
+ .progressGrid{grid-template-areas:"stats weekly" "history weekly" "art rules";grid-template-rows:auto 1fr auto}.progressGrid>:first-child{grid-area:stats}.progressGrid .weekly{grid-area:weekly}.progressGrid>:nth-child(3){grid-area:history}.progressGrid .compact{grid-area:art}.progressGrid .progressRules{grid-area:rules;grid-column:auto}
+}
+@media(max-width:900px){
+ .journalGrid{display:grid;grid-template-areas:"capture" "summary" "meals" "art"}
+ .journalGrid .capture{grid-area:capture}.journalGrid .summary{grid-area:summary}.journalGrid .meals{grid-area:meals}.dashboard .journalGrid .compact{grid-area:art}
+ .progressGrid{grid-template-areas:"stats" "weekly" "history" "art" "rules"}
+ .progressGrid>:first-child{grid-area:stats}.progressGrid .weekly{grid-area:weekly}.progressGrid>:nth-child(3){grid-area:history}.progressGrid .compact{grid-area:art}.progressGrid .progressRules{grid-area:rules}
+ .dashboard .heading{gap:10px;flex-wrap:wrap}
+ .capture .captureIntro{margin-top:8px}
+}
+@media(max-width:580px){
+ .capture textarea{min-height:90px}
+ .weekBar{height:78px}
+ .weekDays{gap:4px}
+ .quickNote{font-size:.78rem}
+ .summary .icon,.datebar .icon{min-width:36px;min-height:38px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
