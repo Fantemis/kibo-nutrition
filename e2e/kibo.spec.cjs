@@ -7,7 +7,7 @@ const test = base.extend({
   page: async ({ page }, use) => {
     const uncaughtErrors = [];
     page.on('pageerror', error => uncaughtErrors.push(error.message));
-    await page.context().addCookies([{name:SESSION,value:sign({kind:'session',sub:OWNER_ID,exp:Date.now()+3600000},'e'.repeat(64)),url:'http://127.0.0.1:4173',httpOnly:true,sameSite:'Lax'}]);
+    await page.context().addCookies([{name:SESSION,value:sign({kind:'session',sub:OWNER_ID,exp:Date.now()+3600000},'e'.repeat(64)),url:'https://127.0.0.1:4173/',secure:true,httpOnly:true,sameSite:'Lax'}]);
     await page.clock.setFixedTime(new Date('2027-01-15T12:00:00+01:00'));
     await use(page);
     expect(uncaughtErrors, 'Erreurs JavaScript non interceptées').toEqual([]);
