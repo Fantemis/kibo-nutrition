@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1122" height="1402" viewBox="0 0 1122 1402" role="img" aria-labelledby="title">
+  <title id="title">Kibo au sommet d'une montagne</title>
+  <defs>
+    <linearGradient id="sky" x1="0" x2="0.35" y1="0" y2="1"><stop stop-color="#f6ad79"/><stop offset="0.58" stop-color="#fbe6b2"/><stop offset="1" stop-color="#eb9d78"/></linearGradient>
+    <linearGradient id="mount" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#9d8fa7"/><stop offset="1" stop-color="#615b82"/></linearGradient>
+    <linearGradient id="fox" x1="0" y1="0" x2=".5" y2="1"><stop stop-color="#ffac46"/><stop offset="1" stop-color="#f0642c"/></linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2=".2" y2="1"><stop stop-color="#62687d"/><stop offset="1" stop-color="#303747"/></linearGradient>
+    <pattern id="dots" width="30" height="30" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="1.5" opacity=".14" fill="#ffffff"/></pattern>
+  </defs>
+  <rect width="1122" height="1402" fill="url(#sky)"/>
+  <rect width="1122" height="1402" fill="url(#dots)"/>
+  <g fill="#fff3cd" opacity=".7"><circle cx="230" cy="246" r="100"/><path d="M470 230h320l-69 15-163 5zM58 386h335l-65 11-232 7z"/></g>
+  <g fill="#baa4aa">
+   <path d="M-50 790 230 476 344 613 570 337 830 604 1004 414 1170 647 1170 980-50 980z"/>
+   <path d="M385 564 570 337 720 510 628 474 584 512 541 450 498 493 478 486z" fill="#fff1df"/>
+  </g>
+  <g fill="url(#mount)">
+    <path d="M-60 923 239 598 435 815 652 574 897 851 1122 612 1180 971 1180 1170-60 1170z"/>
+    <path d="M525 715 652 574 789 717 704 690 666 736 640 677 600 711z" fill="#f3e7e0"/>
+    <path d="M55 802 239 598 360 733 261 694 232 750 197 724z" fill="#f3e7e0"/>
+  </g>
+  <path d="M0 925q125-51 260-26t220-20q132-29 302 8t340-37v552H0z" fill="url(#hill)"/>
+  <g fill="#30394c" opacity=".8"><path d="M96 756 168 965h-36l60 106H0l64-107H34zM984 714l76 206h-37l76 126H866l79-123h-36z"/><path d="M198 871l44 118h-19l44 76H130l44-76h-21zM910 862l46 112h-22l54 89H837l50-89h-20z"/></g>
+  <path d="M0 1210 260 1070 440 1100 590 1042 850 1110 1122 1260v142H0z" fill="#414b55"/>
+  <path d="m260 1070-68 332H0v-192zM440 1100 354 1402h185l51-360zM850 1110l-82 292h354v-142z" fill="#59616b" opacity=".72"/>
+  <!-- Illustration vectorielle originale : renard-héros, foulard orange, sommet au soleil levant. -->
+  <path d="M704 1050c212-8 255-199 150-233-42-14-61 57-121 71-32 8-83-37-117-13-64 44-12 155 88 175z" fill="url(#fox)" stroke="#b6412f" stroke-width="9"/>
+  <path d="M859 815c49 4 74 61 48 107-20-20-39-29-62-29-21 0-40 12-61 34-1-51 25-112 75-112z" fill="#fff1d2"/>
+  <ellipse cx="551" cy="1099" rx="214" ry="25" fill="#283649" opacity=".3"/>
+  <path d="M450 981l-33 79q-4 23 25 24h78l24-86m103-16 36 78q10 24-19 24h-79l-21-85" fill="#773d39"/>
+  <path d="M422 841q-28-70 21-111l68-40 125 3q78 41 78 145l-39 153q-17 59-115 62-95-2-118-59z" fill="url(#fox)" stroke="#c35a38" stroke-width="8"/>
+  <path d="M514 822q40 31 79-2l14 153q-15 47-49 57-64-17-67-61z" fill="#fff0d6"/>
+  <path d="M420 853q-29 6-50 24-48 38-41 88 5 31 40 22 17-11 20-37l55-59m256-34q32 7 52 34 31 41 19 75-13 25-36 11l-19-40-30-43" fill="#f77935" stroke="#b94d2b" stroke-width="7" stroke-linecap="round"/>
+  <path d="M430 760 389 532q1-23 23-11l113 81q42-13 78 0l108-81q23-13 23 12l-31 228q-2 68-61 109-80 60-161-3-47-33-51-107z" fill="url(#fox)" stroke="#c35a38" stroke-width="8"/>
+  <path d="m415 553 73 62-47 19zM704 552l-70 65 46 20z" fill="#ffc59d"/>
+  <path d="M438 740q54-42 119 23 79-69 146-24-9 87-66 117-84 47-143-10-47-35-56-106z" fill="#fff1d5"/>
+  <path d="M406 640q151-66 315 0l-8 47q-142-59-301 2z" fill="#354358"/>
+  <path d="m557 620 29 1-13 20 24 2-35 40 7-26-20-1z" fill="#ffefb6"/>
+  <g fill="#402c2c"><ellipse cx="500" cy="719" rx="19" ry="26"/><ellipse cx="630" cy="719" rx="19" ry="26"/><path d="M540 783q-1-17 24-17t23 17q-7 12-23 15-17-3-24-15z"/></g>
+  <g fill="#fff9ed"><circle cx="493" cy="710" r="6"/><circle cx="623" cy="710" r="6"/></g>
+  <path d="M563 798q-4 28-37 18m37-18q4 28 37 18" fill="none" stroke="#9e553d" stroke-width="7" stroke-linecap="round"/>
+  <path d="M438 846q121 55 252-2l-14 40q-119 80-225 15z" fill="#c94c29"/>
+  <path d="M657 858q88 31 163-28-8 82-120 94l-45-23z" fill="#ff8540"/>
+</svg>
