@@ -308,5 +308,7 @@ async function boot(){
   state=await vault.read();render(true)
  }catch{app.innerHTML='<main class="dashboard"><h1>Chargement interrompu</h1><p>Les données existantes sont conservées. Réessaie ou reconnecte-toi.</p><a class="outline" href="/">Réessayer</a></main>'}
 }
-document.addEventListener('submit',async e=>{if(e.target.getAttribute('action')==='/auth/logout'){e.preventDefault();await vault.flush().catch(()=>{});e.target.submit()}});
+document.addEventListener('submit',async e=>{if(e.target.getAttribute('action')==='/auth/logout'){e.preventDefault();await vault.flush().catch(()=>{});try{const reply=await fetch('/auth/logout',{method:'POST',credentials:'same-origin',mode:'same-origin',headers:{'X-Kibo-Logout':'1'}});if(!reply.ok&&reply.status!==401)throw Error();location.replace('/')}catch{notify('Déconnexion indisponible. Réessaie.')}}});
+async function checkSession(){if(!ownerMode)return;try{const reply=await fetch('/auth/session',{credentials:'same-origin',cache:'no-store'});if([401,403,503].includes(reply.status)){app.replaceChildren();if(modal.open)modal.close();await vault.flush().catch(()=>{});location.replace('/')}}catch{/* Preserve data if temporarily offline. */}}
+if(ownerMode){document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSession()});window.addEventListener('pageshow',e=>{if(e.persisted)checkSession()});setInterval(checkSession,120000)}
 boot()
