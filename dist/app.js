@@ -11,10 +11,10 @@ const goals=[['dumbbell','Prise de masse','Développer ma masse musculaire'],['f
 const activities=[['armchair','Sédentaire','Peu de marche, pas ou peu de sport'],['footprints','Légère','1 à 2 séances par semaine'],['bike','Modérée','3 à 5 séances par semaine'],['biceps-flexed','Intense','Sport quasi quotidien ou travail physique']];
 const meals=['Petit-déjeuner','Déjeuner','Collation','Dîner'],mealIcons=['sunrise','sun','apple','moon'];
 const macro=['Calories','Protéines','Glucides','Lipides'],colors=['#fa5c24','#7964da','#eda52a','#1da493'];
-const storage='kibo-v1';
-function read(){try{return JSON.parse(localStorage.getItem(storage))}catch{return null}}
-let state=read(),demo=false,step=0,draft={goal:0,active:2},page='journal',day=today(),editing=false,review=null,drafts={},previousToday=today();
-function persist(){if(demo)return;try{localStorage.setItem(storage,JSON.stringify(state))}catch{alert('Stockage indisponible. Tes modifications resteront uniquement dans cette page.')}}
+const ownerMode=vault.owner;
+let state=null,demo=false,step=0,draft={goal:0,active:2},page='journal',day=today(),editing=false,review=null,drafts={},previousToday=today();
+function persist(){if(demo||!ownerMode)return Promise.resolve();return vault.write(state).catch(()=>{alert('Stockage indisponible. Tes modifications resteront uniquement dans cette page.')})}
+const logout='<form action="/auth/logout" method="post"><button class="outline" type="submit">Déconnexion</button></form>';
 let toastTimer;
 function notify(msg){clearTimeout(toastTimer);$('#notice').textContent=msg;$('#notice').className='show';toastTimer=setTimeout(()=>$('#notice').className='',3700)}
 const btn=(a,t,c='soft',extra='')=>`<button type="button" class="${c}" data-action="${a}" ${extra}>${t}</button>`;
@@ -29,7 +29,7 @@ function choice(list,key){return `<div class="choices ${key}" role="group" aria-
 function measure(k,label,unit,min,max,interval=1){return `<label class="field">${label}<span><input name="${k}" inputmode="${interval===1?'numeric':'decimal'}" type="number" step="${interval}" min="${min}" max="${max}" value="${draft[k]??''}" required>${unit}</span></label>`}
 function profileForm(){return `<div class="bio"><label class="field">Prénom <small>(facultatif)</small><input type="text" name="name" autocomplete="given-name" maxlength="24" placeholder="Ton prénom" value="${esc(draft.name)}"></label><label class="field">Sexe pour le calcul<select name="sex" required><option value="">Choisir</option><option value="F" ${draft.sex==='F'?'selected':''}>Femme</option><option value="M" ${draft.sex==='M'?'selected':''}>Homme</option></select></label>${measure('age','Âge','ans',18,100)}${measure('height','Taille','cm',120,230)}${measure('weight','Poids','kg',35,300,.1)}<p class="hint">Réservé aux adultes. Tu pourras modifier ton profil à tout moment.</p></div>`}
 function setup(){
- app.innerHTML=`<header class="top">${brand}${editing?btn('cancel','Annuler'):btn('demo',icon('eye',18)+'Voir la démo','outline')}</header>
+ app.innerHTML=`<header class="top">${brand}${editing?btn('cancel','Annuler'):logout}</header>
  <main class="setup"><form id="setup"><div class="steps"><div class="kicker">Étape ${step+1} <span>sur 3</span></div><div class="segments">${[0,1,2].map(n=>`<i class="${n<=step?'on':''}"></i>`).join('')}</div></div>
  <h1>${stepTitles[step]}</h1><p class="intro">${stepSubs[step]}</p>
  ${step===1?profileForm():step===0?choice(goals,'goal'):choice(activities,'active')}
@@ -84,7 +84,7 @@ function startDemo(){
  render(true)
 }
 const rules=`<h3>Comment gagner des XP ?</h3><p>Ton aventure récompense la régularité, pas les apports alimentaires : +20 XP pour un repas vérifié et enregistré, +10 XP pour un bilan relu et +10 XP pour un conseil découvert. Chaque action compte une fois par jour ; les trois quêtes rapportent 15 XP supplémentaires. Les missions de la semaine et expéditions rapportent leurs bonus une seule fois.</p><p>Chaque tranche de 100 XP te fait monter d'un niveau. Une pause d'un jour garde ta série ; les expéditions n'ont aucune limite de temps. Tu conserves tes XP même quand tu corriges ou supprimes un repas. Les XP historiques sont préservés.</p><p>Les calories, les macros, le poids et l'objectif alimentaire n'ont aucun effet sur la progression. Continue à ton rythme, sans obligation de remplir toutes les missions.</p>`;
-function nav(p){return `<header class="top inapp">${brand}<nav>${[['journal','book-open','Journal'],['progress','chart-no-axes-column-increasing','Progression'],['adventure','mountain-snow','Aventure'],['profile','user-round','Profil']].map(([k,i,l])=>btn('page-'+k,icon(i,19)+l,page===k?'current':'',page===k?'aria-current="page"':'')).join('')}</nav><div class="row">${demo?btn('exit','Quitter la démo','outline'):''}${btn('page-adventure',icon('flame',19)+p.streak+' j','streak','aria-label="Série à ton rythme : '+p.streak+' jours"')}</div></header>`}
+function nav(p){return `<header class="top inapp">${brand}<nav>${[['journal','book-open','Journal'],['progress','chart-no-axes-column-increasing','Progression'],['adventure','mountain-snow','Aventure'],['profile','user-round','Profil']].map(([k,i,l])=>btn('page-'+k,icon(i,19)+l,page===k?'current':'',page===k?'aria-current="page"':'')).join('')}</nav><div class="row">${demo?btn('exit','Réinitialiser la démo','outline'):logout}${btn('page-adventure',icon('flame',19)+p.streak+' j','streak','aria-label="Série à ton rythme : '+p.streak+' jours"')}</div></header>`}
 const shortItems=items=>items.map(x=>esc(x.label||nameOf(x.id))).join(' · ');
 // Les modèles ne contiennent que les valeurs vérifiées, jamais le brouillon de saisie.
 const mealKey=m=>JSON.stringify([m.type,m.items.map(x=>[x.id??null,x.label??null,x.data??null,x.g])]);
@@ -175,12 +175,12 @@ function adventurePage(p){
 }
 
 function profilePage(){
- let a=state.profile;return `<div class="heading"><h1>Mon profil</h1></div><div class="grid"><section class="card"><h2>${esc(a.name)||'Mon programme'}</h2><p>${a.age} ans · ${a.height} cm · ${dec(a.weight)} kg</p><p>${goals[a.goal][1]} · Activité ${activities[a.active][1].toLowerCase()}</p>${targetList(targets(a))}${btn('edit','Modifier mon profil','primary wide')}</section>
+ let a=state.profile;return `<div class="heading"><h1>Mon profil</h1></div><div class="grid"><section class="card"><h2>${esc(a.name)||'Mon programme'}</h2><p>${a.age} ans · ${a.height} cm · ${dec(a.weight)} kg</p><p>${goals[a.goal][1]} · Activité ${activities[a.active][1].toLowerCase()}</p>${targetList(targets(a))}${demo?'<p class="hint">Profil fictif et non modifiable dans la démo publique.</p>':btn('edit','Modifier mon profil','primary wide')}</section>
  <section class="card prose"><h2>Mes données</h2><p>Le profil, les repas, les favoris et les niveaux sont conservés dans le stockage local de ce navigateur. Ils ne sont pas synchronisés entre appareils. Effacer les données du navigateur les supprimera.</p><details><summary>Calcul des objectifs</summary>${infoText}</details><details><summary>Analyse des repas et sources</summary><p>Un modèle local de classification par plus proche voisin compare les mots de ton repas aux noms et synonymes des aliments. Les quantités sont calculées à partir des unités ou de portions usuelles. Si tu ne donnes aucune quantité, Kibo peut proposer la médiane de tes 2 à 5 portions pesées ou corrigées les plus proches sur 90 jours, en privilégiant le même type de repas. Les recettes et les marques peuvent varier. Vérifie toujours les résultats.</p><p>Source : <a href="https://ciqual.anses.fr/" target="_blank" rel="noopener">Anses, table Ciqual 2020</a>, 3 092 références exploitables. Énergie manquante estimée avec les facteurs 4/4/9, traces comptées à zéro et valeurs sous seuil à mi-seuil. Skyr et whey sont deux profils indicatifs ajoutés. Les liquides sont approximés à 1 g/ml.</p></details>${demo?'':btn('delete','Effacer mes données','link danger')}</section></div>`
 }
 function render(up=false){
  if(!state||editing)setup();else{
- let p=progress();app.innerHTML=nav(p)+`<main class="dashboard">${demo?'<div class="demo">Mode démo · Données fictives, modifications temporaires</div>':''}${page==='journal'?daily(p):page==='progress'?progressPage(p):page==='adventure'?adventurePage(p):profilePage()}</main>`;
+ let p=progress();app.innerHTML=nav(p)+`<main class="dashboard">${demo?'<div class="demo">Mode démo · Données fictives, modifications temporaires · Aucun stockage personnel</div>':''}${page==='journal'?daily(p):page==='progress'?progressPage(p):page==='adventure'?adventurePage(p):profilePage()}</main>`;
  if($('#sentence'))$('#sentence').oninput=e=>drafts[day]=e.target.value;
  if($('#date'))$('#date').onchange=e=>{if(e.target.value&&e.target.validity.valid){day=e.target.value;render()}}
  }
@@ -222,7 +222,7 @@ function updateTotal(){
  $('#total').innerHTML=review.items.length?`<div class="mini">${macro.map((m,i)=>`<div>${m}<b>${i?dec(t[i])+' g':fmt(t[i])+' kcal'}</b></div>`).join('')}</div>`:'';
  $('#save').disabled=!review.items.length||!!modal.querySelector('.mass input:invalid')
 }
-function saveMeal(remove=false){
+async function saveMeal(remove=false){
  const r=review;
  const rec=state.days[day]??={targets:targets(state.profile),meals:[]};
  let item={items:r.items,type:r.type};
@@ -230,7 +230,7 @@ function saveMeal(remove=false){
  if(!rec.meals.length)delete state.days[day];
  if(!remove&&r.remember)rememberMeal(item);
  const reward=remove?null:completeQuest('log');
- persist();modal.close();render();
+ await persist();modal.close();render();
  notify(remove?'Repas supprimé · XP conservés':questMessage(reward)||'Repas enregistré')
 }
 let ready=false;
@@ -242,7 +242,7 @@ async function act(a){
  const [action,n]=a.split('-'),k=+n;
  if(['analyse','manual','demo','confirmProfile'].includes(a)){
   if(!ready){await loading;if(!ready)try{await loadFoods()}catch{return notify('Impossible de charger la table. Réessaie dans un instant.')}}
-  if(a==='demo') {if(step===1)rememberBio();drafts={};return startDemo()}
+  if(a==='demo'){if(ownerMode)return;drafts={};return startDemo()}
   if(a!=='confirmProfile'){
   if(a==='manual')return editMeal(-1,undefined,true);
   let t=$('#sentence').value.trim();if(!t){$('#sentence').focus();return notify('Décris ton repas pour lancer l’analyse.')}
@@ -250,11 +250,11 @@ async function act(a){
   }
  }
  if(action==='journey'){
-  if(RPG.startJourney(ensureGame(),k,today())){persist();render();notify('Expédition lancée ! À ton rythme.')}
+  if(RPG.startJourney(ensureGame(),k,today())){await persist();render();notify('Expédition lancée ! À ton rythme.')}
   return
  }
  if(action==='quest'&&(n==='reflect'||n==='learn')){
-  const reward=completeQuest(n);if(reward){persist();modal.close();render();notify(questMessage(reward))}
+  const reward=completeQuest(n);if(reward){await persist();modal.close();render();notify(questMessage(reward))}
   return
  }
  if(action==='pick'){draft[step===0?'goal':'active']=k;document.querySelectorAll('.choice').forEach((el,i)=>el.setAttribute('aria-pressed',i===k));return}
@@ -262,7 +262,7 @@ async function act(a){
  if(action==='date'){page='journal';day=a.slice(5);render(true);return}
  if(action==='meal')return editMeal(k);
  if(action==='favorite'||action==='recent'){const m=action==='favorite'?favorites()[k]:recentMeals(day)[k]?.meal;if(m)return editMeal(-1,{...clone(m),miss:[]});return}
- if(action==='unfavorite'){state.favorites=favorites().filter((_,i)=>i!==k);persist();render();return quickList()}
+ if(action==='unfavorite'){state.favorites=favorites().filter((_,i)=>i!==k);await persist();render();return quickList()}
  if(action==='remove'){review.items.splice(k,1);return drawReview(!review.items.length)}
  if(action==='swap'){let it=review.items[k];it.id=String(rawPairs[it.id]||Object.keys(rawPairs).find(x=>rawPairs[x]==it.id));return drawReview()}
  if(action==='food'){review.items.push({id:n,g:base(n),estimated:true});return drawReview()}
@@ -275,20 +275,21 @@ async function act(a){
  case 'eraseMeal':return saveMeal(true);
  case 'back':if(step===1)rememberBio();step--;break;
 
- case 'exit':demo=false;state=read();drafts={};draft=savedForm.draft;step=savedForm.step;break;
+ case 'exit':if(!ownerMode){drafts={};return startDemo()}break;
  case 'startOver':modal.close();step=0;break;
  case 'close':return modal.close();
  case 'rules':return show('Jours et niveaux',rules);
  case 'showLesson':{const [title,description]=RPG.tip(today());return show('Conseil du jour',`<div class="lesson"><span>📖</span><h3>${title}</h3><p>${description}</p></div>${btn('quest-learn','J’ai découvert ce conseil · +10 XP','primary wide')}`)}
  case 'showReflect':return show('Relire mon bilan',`<p>Prends un instant pour observer ton journal. Vérifie que les entrées correspondent à ce dont tu te souviens. Il ne s’agit pas de juger les quantités.</p><div class="lesson"><span>🧭</span><h3>${weekOverview(today()).logged.length}/7 jours renseignés</h3><p>Tu peux corriger les repas à tout moment. Les jours non renseignés ne sont pas assimilés à zéro.</p></div>${btn('quest-reflect','J’ai relu mon bilan · +10 XP','primary wide')}`);
 
- case 'edit':editing=true;draft=clone(state.profile);step=0;break;
+ case 'edit':if(!ownerMode||demo)return;editing=true;draft=clone(state.profile);step=0;break;
  case 'cancel':editing=false;break;
  case 'confirmProfile':
+ if(!ownerMode||demo)return;
  modal.close();state=state||{days:{}};state.profile=clone(draft);if(state.days[today()])state.days[today()].targets=targets(draft);
- ensureGame();persist();editing=false;day=today();page='journal';break;
+ ensureGame();await persist();editing=false;day=today();page='journal';break;
  case 'delete':return show('Effacer tes données ?',`<p>Ton profil, tes favoris, ton historique et ta progression seront définitivement supprimés de ce navigateur.</p><div class="actions">${btn('close','Annuler')}${btn('erase','Tout effacer','primary')}</div>`);
- case 'erase':localStorage.removeItem(storage);modal.close();state=null;draft={goal:0,active:2};step=0;drafts={};break;
+ case 'erase':if(!ownerMode||demo)return;await vault.erase();modal.close();state=null;draft={goal:0,active:2};step=0;drafts={};break;
  case 'prev':if(day>'2000-01-01')day=shift(day,-1);break;
  case 'next':if(day<today())day=shift(day,1);break;
  case 'weekbefore':day=shift(day,-7);break;
@@ -301,4 +302,11 @@ document.addEventListener('keydown',e=>{if(e.target.id==='sentence'&&e.key==='En
 modal.onclick=e=>{if(e.target===modal){let r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close()}};
 function rollover(){if(previousToday!==today()&&!modal.open){if(day===previousToday)day=today();previousToday=today();if(state&&!editing)render()}}
 setInterval(rollover,30000);document.addEventListener('visibilitychange',rollover);
-if(state)loading.then(()=>{if(ready)render();else app.innerHTML='<main class="dashboard"><p>Chargement interrompu. Tes données sont conservées.</p><button class="primary" onclick="location.reload()">Réessayer</button></main>'});else render()
+async function boot(){
+ try{await loading;if(!ready)throw Error('Table indisponible');
+  if(!ownerMode){startDemo();return}
+  state=await vault.read();render(true)
+ }catch{app.innerHTML='<main class="dashboard"><h1>Chargement interrompu</h1><p>Les données existantes sont conservées. Réessaie ou reconnecte-toi.</p><a class="outline" href="/">Réessayer</a></main>'}
+}
+document.addEventListener('submit',async e=>{if(e.target.getAttribute('action')==='/auth/logout'){e.preventDefault();await vault.flush().catch(()=>{});e.target.submit()}});
+boot()
