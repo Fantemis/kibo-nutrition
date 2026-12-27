@@ -3,6 +3,7 @@ const context=vm.createContext({document:{querySelector:()=>null},db:require('./
 const run=source=>vm.runInContext(source,context);
 run(fs.readFileSync('dist/nutrition.js','utf8'));
 run(fs.readFileSync('dist/game.js','utf8'));
+run('const vault={owner:false,write:()=>Promise.resolve()};');
 run(fs.readFileSync('dist/app.js','utf8').split('let ready=false;')[0]);
 run(`
 train(db);
