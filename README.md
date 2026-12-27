@@ -1,0 +1,109 @@
+# 🦊 Kibo — Journal nutritionnel
+
+Application web de suivi nutritionnel conçue pour la prise de masse, la sèche et le maintien. Kibo transforme une description de repas en estimation des apports, propose une correction manuelle, et valorise la régularité via une progression gamifiée.
+
+## Fonctionnalités
+
+- Questionnaire de profil, d’activité et d’objectif ; estimation personnalisée des calories, protéines, glucides et lipides.
+- Saisie de repas en français, recherche d’aliments, unités et portions usuelles, distinction cru/cuit pour certains aliments.
+- Vérification des quantités, ajout d'aliments à partir d'une étiquette nutritionnelle, édition et suppression.
+- Journal quotidien, historique, suivi des séries et niveaux d’expérience.
+- Démo interactive avec des **données entièrement fictives**, sans les enregistrer dans le navigateur.
+- Traitement et stockage dans le navigateur, sans base de données distante.
+
+## Lancer le projet
+
+Prérequis : Python 3 (pour servir le site en HTTP) et un navigateur moderne. Aucun package npm ni clé API n’est nécessaire.
+
+```bash
+python3 -m http.server 8000 --directory dist
+```
+
+Ouvrir <http://localhost:8000>, puis sélectionner « Voir la démo » pour explorer l’interface sans saisir de données personnelles.
+
+Il faut lancer un serveur HTTP plutôt qu’ouvrir directement le fichier HTML : le navigateur charge la table nutritionnelle JSON localement avec `fetch()`.
+
+## Architecture
+
+```
+dist/
+├── index.html          # Point d’entrée
+├── app.js              # Interface, journal, historique et progression
+├── nutrition.js        # Estimation des besoins, analyse et calcul des repas
+├── ciqual.json         # 3 092 références dérivées de Ciqual 2020
+├── style.css           # Interface responsive
+├── icons.js            # Icônes vectorielles
+└── ...                 # Illustrations et police, licences associées
+tests.cjs               # Tests de régression du moteur et de la progression
+```
+
+JavaScript natif, HTML et CSS, sans backend. Le moteur d’analyse repose sur un classifieur local du plus proche voisin, avec n-grammes de caractères pondérés, synonymes, heuristiques d'unités et médiane des portions historiques. **Aucune API GPT ou LLM distant n’est activée dans cette version.**
+
+Les totaux nutritionnels sont calculés de façon déterministe à partir des valeurs pour 100 g. Les objectifs quotidiens utilisent la formule de Mifflin–St Jeor et des coefficients d’activité.
+
+## Tests
+
+Avec Node.js 18 ou ultérieur :
+
+```bash
+node tests.cjs
+```
+
+Les tests couvrent les références et leurs valeurs, l’analyse de descriptions en français, les portions, les différences cru/cuit, les erreurs de saisie, l'apprentissage des portions, les XP et la gestion des dates.
+
+## Données, confidentialité et limites
+
+Le profil et le journal utilisent `localStorage` : leurs données restent sur le navigateur et peuvent être effacées depuis l’application. Elles ne sont ni incluses dans ce dépôt public, ni synchronisées entre appareils. En mode démo, les modifications sont temporaires.
+
+Les estimations peuvent être moins précises pour les recettes complexes, les portions imprécises et les aliments de marque. L’application est destinée aux adultes ; elle ne remplace ni une consultation médicale ni un accompagnement diététique. Toujours vérifier les quantités et valeurs avant enregistrement.
+
+Une intégration GPT avec validation des résultats, une actualisation Ciqual 2025 et l'import/export local sont des pistes d'évolution, pas des fonctionnalités déjà implémentées.
+
+## Crédits
+
+- **Anses — Table de composition nutritionnelle des aliments Ciqual 2020**, adaptée aux calculs de Kibo ; licence ouverte. Voir [le jeu de données et sa licence](https://ecologie.data.gouv.fr/datasets/table-de-composition-nutritionnelle-des-aliments-ciqual-2020).
+- [Mifflin–St Jeor, 1990](https://pubmed.ncbi.nlm.nih.gov/2305711/) : équation de référence pour l’estimation de la dépense énergétique au repos.
+- Police DM Sans et icônes Lucide : licences conservées dans `dist/`.
+- Voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) pour les attributions et les transformations des données.
+
+## Qualité logicielle et tests E2E
+
+Le code applicatif reste indépendant de npm. Pour les contrôles de développement, utiliser **Node.js 24 LTS**, npm et Python 3.
+
+```bash
+npm ci
+npm run lint                 # ESLint : contrôles de correction JavaScript
+npm run check:syntax         # Vérification syntaxique
+npm run test:unit            # Moteur nutritionnel et règles de progression
+npx playwright install chromium
+npm run test:e2e             # Parcours réalistes, desktop et mobile
+npm run test:e2e:report      # Visualiser le rapport HTML
+npm run check                # Tous les contrôles (navigateur installé)
+```
+
+Sous Linux, si des bibliothèques système manquent, installer Chromium avec les dépendances requises : `npx playwright install --with-deps chromium`. En option, pour un navigateur Chromium **déjà installé** et compatible, utiliser `PW_CHROMIUM_EXECUTABLE_PATH` en environnement local. Par défaut, Playwright utilise son navigateur verrouillé.
+
+Cinq parcours E2E sont exécutés sur deux configurations Chromium (bureau et émulation mobile) :
+
+1. Création d'un profil, calcul des objectifs et persistance après actualisation.
+2. Refus d'un objectif de déficit lorsque le rapport poids/taille est trop faible.
+3. Analyse d'un repas, correction des quantités, enregistrement et suppression.
+4. Ajout manuel depuis une étiquette puis effacement complet du profil et de l'historique.
+5. Mode démo, XP, historique, changement de date et isolation des données fictives.
+
+Les tests utilisent des contextes navigateur vierges, une date stable et des données fictives. Ils sont exécutés sous un sous-chemin local pour détecter les erreurs de chemins relatifs des futurs sites GitHub Pages. Les échecs conservent les captures et traces Playwright ; les rapports générés et dépendances ne sont pas suivis dans Git.
+
+## CI/CD sur GitHub Actions
+
+Le workflow [CI et déploiement Pages](.github/workflows/ci-cd.yml) s'exécute à chaque pull request et push vers `main`, ainsi qu'à la demande. Les dépendances sont verrouillées, mises en cache et les actions officielles épinglées à des SHA de commit ; chaque job possède des permissions minimales et un délai d'expiration. Les rapports E2E sont téléchargeables pendant sept jours dans **Actions**.
+
+### Activer le déploiement automatique (optionnel)
+
+1. Dans le dépôt GitHub public, ouvrir **Settings → Pages**, puis choisir **GitHub Actions** comme source de publication.
+2. Dans **Settings → Secrets and variables → Actions → Variables**, créer la variable de dépôt `DEPLOY_PAGES` avec la valeur `true`.
+3. Dans **Settings → Environments → github-pages**, limiter les branches de déploiement à `main` si l'option est disponible.
+4. Relancer le workflow depuis l'onglet **Actions** sur `main` ou pousser une modification vers cette branche.
+
+Le workflow ne déploie que `dist/`, depuis `main`, après réussite de tous les contrôles. Les pull requests n'ont aucun droit de publication. Sans la variable `DEPLOY_PAGES`, le workflow exécute uniquement la CI. Aucun jeton personnel ni secret n'est requis. L'adresse du site apparaît dans l'environnement de déploiement du workflow.
+
+Pour protéger la qualité sur `main`, configurer une règle de branche/ruleset exigeant la réussite du contrôle **Lint, tests unitaires et E2E** avant fusion. Les tests ne manipulent pas de données réelles : ne jamais introduire de profil personnel ou de repas réel dans les scénarios, traces ou captures publiques.

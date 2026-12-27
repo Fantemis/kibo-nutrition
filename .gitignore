@@ -1,0 +1,22 @@
+# Secrets et configuration locale
+.env
+.env.*
+!.env.example
+.openai/
+.codex/
+*.pem
+*.key
+
+# Données privées et temporaires
+data-local/
+exports/
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+
+# Tests et rapports
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/

@@ -1,0 +1,23 @@
+{
+  "name": "kibo-nutrition",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Journal nutritionnel web, moteur d'analyse local et progression gamifiée",
+  "scripts": {
+    "serve": "python3 -m http.server 8000 --bind 127.0.0.1 --directory dist",
+    "serve:test": "python3 -m http.server 4173 --bind 127.0.0.1 --directory .",
+    "lint": "eslint dist/*.js tests.cjs e2e/*.cjs playwright.config.cjs",
+    "check:syntax": "node --check dist/app.js && node --check dist/nutrition.js && node --check dist/icons.js && node --check tests.cjs && node --check playwright.config.cjs && node --check e2e/kibo.spec.cjs",
+    "test": "npm run test:unit",
+    "test:unit": "node tests.cjs",
+    "test:e2e": "playwright test",
+    "test:e2e:report": "playwright show-report",
+    "check": "npm run lint && npm run check:syntax && npm run test:unit && npm run test:e2e"
+  },
+  "engines": { "node": ">=24 <25" },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1"
+  }
+}
