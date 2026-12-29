@@ -13,7 +13,64 @@ const meals=['Petit-déjeuner','Déjeuner','Collation','Dîner'],mealIcons=['sun
 const macro=['Calories','Protéines','Glucides','Lipides'],colors=['#fa5c24','#7964da','#eda52a','#1da493'];
 const ownerMode=vault.owner;
 let state=null,demo=false,step=0,draft={goal:0,active:2},page='journal',day=today(),editing=false,review=null,drafts={},previousToday=today();
-function persist(){if(demo||!ownerMode)return Promise.resolve();return vault.write(state).catch(()=>{alert('Stockage indisponible. Tes modifications resteront uniquement dans cette page.')})}
+// The scenes are inline, local SVG. No network assets, timers that invent progress,
+// or overlays that trap focus while an estimate is running.
+function shakerScene(){
+ const bottle=(size)=>`<g class="kibo-bottle ${size}"><path fill="var(--bottle)" stroke="var(--rim)" stroke-width="2" d="M-19-20H19L15 25Q14 31 8 31H-8Q-14 31-15 25Z"/><path fill="var(--juice)" d="M-15 3Q-7-2 0 2T15 2L12 24Q11 27 7 27H-7Q-11 27-12 24Z"/><path d="M-10-12v9m18-6h5m-6 7h5m-6 7h5" fill="none" stroke="var(--rim)" stroke-width="2" stroke-linecap="round"/><rect x="-21" y="-25" width="42" height="8" rx="3" fill="var(--cap)" stroke="var(--rim)" stroke-width="2"/><path fill="var(--cap)" stroke="var(--rim)" stroke-width="2" d="M-15-26l4-7h14l4 4h7v4Z"/><path d="m-4 9 5-6-1 5h4l-6 7 1-6Z" fill="var(--cap)"/></g>`;
+ return `<svg class="kibo-scene" viewBox="0 0 146 106" aria-hidden="true" focusable="false"><ellipse class="kibo-track" cx="70" cy="70" rx="58" ry="19" transform="rotate(-13 70 70)"/><g class="kibo-dust" fill="currentColor"><circle cx="34" cy="20" r="2"/><circle cx="119" cy="54" r="2.5"/><path d="m110 16 1.5 4.5L116 22l-4.5 1.5L110 28l-1.5-4.5L104 22l4.5-1.5Z"/></g><g transform="translate(88 64) rotate(15) scale(.72)">${bottle('back')}</g><g transform="translate(59 53) rotate(-13)">${bottle('front')}</g></svg>`
+}
+function shakerHero(){
+ const bottle=(theme)=>`<g class="kibo-bottle ${theme}">
+ <path d="M-25-37H25L20 47Q19 54 11 55H-11Q-19 54-20 47Z" fill="url(#kibo-${theme}-glass)" stroke="var(--hero-edge)" stroke-width="1.5"/>
+ <path d="M-22 1Q-9-9 4 0T22-1L18 46Q17 50 10 51H-10Q-17 50-18 46Z" fill="url(#kibo-${theme}-whey)"/>
+ <path d="M-19-27l3 62" fill="none" stroke="#fff9ed" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
+ <path d="M13-15h6m-7 11h6m-7 11h6M10 18h6" fill="none" stroke="var(--hero-edge)" stroke-opacity=".66" stroke-linecap="round" stroke-width="1.5"/>
+ <circle cx="-10" cy="12" r="2" fill="#fffdf3" opacity=".8"/><circle cx="7" cy="25" r="3" fill="#fffdf3" opacity=".6"/>
+ <path d="m-4 14 7-9-1 7h6l-12 13 3-9Z" fill="#fff9df"/>
+ <path d="M-28-39V-47Q-28-51-23-51H23Q28-51 28-47V-39Z" fill="var(--hero-cap)" stroke="var(--hero-edge)" stroke-width="1.5"/>
+ <path d="M-19-51l4-9H4l6 5h9v4Z" fill="var(--hero-cap)" stroke="var(--hero-edge)" stroke-width="1.5"/>
+ <path d="M-18-45h36" stroke="#fff9ed" stroke-opacity=".75" stroke-linecap="round" stroke-width="1.5"/>
+ <path d="M-14 40h28" stroke="var(--hero-edge)" stroke-opacity=".27" stroke-linecap="round"/>
+ </g>`;
+ return `<svg class="kibo-scene kibo-hero-scene" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+ <defs>
+ <radialGradient id="kibo-halo"><stop stop-color="#f8a26b" stop-opacity=".45"/><stop offset="1" stop-color="#ed926b" stop-opacity="0"/></radialGradient>
+ <radialGradient id="kibo-halo-mint"><stop stop-color="#9cdec5" stop-opacity=".25"/><stop offset="1" stop-color="#9cdec5" stop-opacity="0"/></radialGradient>
+ <linearGradient id="kibo-front-glass" x2="1" y2=".5"><stop stop-color="#fff5df"/><stop offset="1" stop-color="#eeaf87"/></linearGradient>
+ <linearGradient id="kibo-front-whey" x2=".8" y2="1"><stop stop-color="#ffc16e"/><stop offset="1" stop-color="#db804b"/></linearGradient>
+ <linearGradient id="kibo-back-glass" x2="1" y2=".5"><stop stop-color="#edfff3"/><stop offset="1" stop-color="#96c7b9"/></linearGradient>
+ <linearGradient id="kibo-back-whey" x2=".7" y2="1"><stop stop-color="#b4e1b5"/><stop offset="1" stop-color="#4f9b88"/></linearGradient>
+ </defs>
+ <ellipse cx="145" cy="101" rx="120" ry="101" fill="url(#kibo-halo)"/><ellipse cx="220" cy="100" rx="75" ry="85" fill="url(#kibo-halo-mint)"/>
+ <g class="kibo-orbits"><ellipse cx="160" cy="107" rx="131" ry="63" transform="rotate(-17 160 107)" fill="none" stroke="#ffd0aa" stroke-width=".8" opacity=".35"/>
+ <ellipse cx="160" cy="107" rx="122" ry="64" transform="rotate(18 160 107)" fill="none" stroke="#bcead9" stroke-width=".8" stroke-dasharray="3 7" opacity=".3"/>
+ <ellipse cx="160" cy="107" rx="96" ry="87" fill="none" stroke="#ffe0bd" stroke-width=".7" opacity=".19"/></g>
+ <g class="kibo-dust kibo-dust-hero" fill="#ffe4ba"><circle cx="47" cy="90" r="2.5"/><circle cx="274" cy="72" r="3"/><circle cx="255" cy="166" r="1.8"/><circle cx="91" cy="31" r="1.8"/><path d="M74 54l2 7 7 2-7 2-2 7-2-7-7-2 7-2Z"/><path d="m268 99 2.5 9 9 2.5-9 2.5-2.5 9-2.5-9-9-2.5 9-2.5Z"/></g>
+ <g class="kibo-bubbles" fill="none" stroke="#ffe7bc" stroke-width="1.1"><circle cx="72" cy="137" r="6"/><circle cx="86" cy="153" r="3"/><circle cx="242" cy="52" r="4.5"/><circle cx="260" cy="46" r="2.5"/><circle cx="206" cy="182" r="4"/></g>
+ <ellipse cx="159" cy="177" rx="80" ry="11" fill="#160d1e" opacity=".35"/><ellipse cx="159" cy="177" rx="64" ry="6" fill="#f2bc94" opacity=".12"/>
+ <g transform="translate(206 105) rotate(23) scale(.93)">${bottle('back')}</g>
+ <g transform="translate(137 105) rotate(-17) scale(1.09)">${bottle('front')}</g>
+ <g class="kibo-sweep" fill="#ffe2b4"><path d="M28 142c25 15 91 13 147 1 43-10 89-29 116-54" fill="none" stroke="#fbd1a2" stroke-width="1.2" stroke-dasharray="2 7" stroke-linecap="round" opacity=".8"/><circle cx="42" cy="149" r="3"/><circle cx="288" cy="91" r="2.2"/></g>
+ </svg>`
+}
+function labScene(kicker,title,detail,action='',hero=false){
+ return `<div class="kibo-lab${hero?' kibo-lab-hero':''}">${hero?shakerHero():shakerScene()}<div class="kibo-lab-copy"><small>${hero?'<i class="lab-live" aria-hidden="true"></i>':''}${esc(kicker)}</small><strong>${esc(title)}</strong><span>${esc(detail)}</span></div>${action}</div>`
+}
+const backgroundWaits=new Map();
+let leavingSession=false;
+function refreshBackgroundWait(){
+ const el=$('#background-wait'),label=[...backgroundWaits.values()].at(-1);
+ if(!label||leavingSession){el.hidden=true;el.replaceChildren();delete el.dataset.label;return}
+ // Do not repeatedly announce the same state when two saves overlap.
+ if(el.dataset.label===label)return;
+ el.dataset.label=label;el.hidden=false;el.innerHTML=labScene('Kibo · journal',label,'Opération en cours.')
+}
+async function withBusy(label,work){
+ // Brief storage writes should not flash a spinner or interrupt keyboard focus.
+ const token=Symbol(),timer=setTimeout(()=>{if(!leavingSession){backgroundWaits.set(token,label);refreshBackgroundWait()}},280);
+ try{return await work()}finally{clearTimeout(timer);if(backgroundWaits.delete(token))refreshBackgroundWait()}
+}
+function persist(){if(demo||!ownerMode)return Promise.resolve();return withBusy('Enregistrement du journal',()=>vault.write(state)).catch(()=>{alert('Stockage indisponible. Tes modifications resteront uniquement dans cette page.')})}
 const logout='<form action="/auth/logout" method="post"><button class="outline" type="submit">Déconnexion</button></form>';
 let toastTimer;
 function notify(msg){clearTimeout(toastTimer);$('#notice').textContent=msg;$('#notice').className='show';toastTimer=setTimeout(()=>$('#notice').className='',3700)}
@@ -34,7 +91,7 @@ function setup(){
  <h1>${stepTitles[step]}</h1><p class="intro">${stepSubs[step]}</p>
  ${step===1?profileForm():step===0?choice(goals,'goal'):choice(activities,'active')}
  <div class="actions">${step?btn('back','Retour'):''}<button class="primary" type="submit">${step===2?'Voir mes objectifs':'Continuer'}</button></div>
- <div class="privacy">${icon('lock-keyhole',15)} Tes données restent sur cet appareil</div></form>
+ <div class="privacy">${icon('lock-keyhole',15)} Ton profil reste dans ce navigateur</div></form>
  <aside class="art"><img src="summit.svg" alt="Kibo, le renard au sommet d’une montagne au lever du soleil">${xpBox(editing?progress():undefined)}</aside></main>`;
  $('#setup').onsubmit=e=>{e.preventDefault();if(step===1){rememberBio();if(draft.weight/(draft.height/100)**2<18.5&&draft.goal===1){show('Objectif à revoir','<p>Avec ce rapport poids/taille, Kibo ne propose pas de déficit. Choisis un autre objectif et demande conseil à un professionnel de santé.</p>'+btn('startOver','Revoir mon objectif','primary wide'));return}}
  if(step<2){step++;render(true)}else previewTargets()};
@@ -132,9 +189,11 @@ function daily(p){
  const t=goalFor(day),v=totalFor(day);
  const diff=t[0]-v[0],pc=Math.round(v[0]/t[0]*100);
  return `<div class="between heading"><h1>Mon journal</h1><div class="datebar">${ibtn('prev','chevron-left','Jour précédent')}<label>${icon('calendar-days',17)}${day===today()?'Aujourd’hui':dateLabel(day,{day:'numeric',month:'short',year:'numeric'})}<input aria-label="Choisir la date" type="date" id="date" value="${day}" max="${today()}" min="2000-01-01"></label>${ibtn('next','chevron-right','Jour suivant',day>=today()?'disabled':'')}</div></div>
- <div class="grid journalGrid"><section class="card capture"><div class="eyebrow">JOURNAL EXPRESS</div><h2>${icon('sparkles',23)} Qu’as-tu mangé ?</h2><p class="captureIntro">Une phrase suffit. Vérifie ensuite les aliments et les portions.</p>
+ <div class="grid journalGrid"><section class="card capture"><div class="eyebrow">JOURNAL EXPRESS</div><h2>${icon('sparkles',23)} Qu’as-tu mangé ?</h2><p class="captureIntro">${demo?'Démo : estimation Ciqual dans ce navigateur, sans appel à l’IA.':'La phrase est envoyée à ton serveur IA privé. Vérifie ensuite les aliments et les portions.'}</p>
+ ${demo?btn('previewLab',icon('sparkles',14)+'Aperçu de l’atelier IA','lab-preview'):''}
  <textarea maxlength="650" id="sentence" rows="3" aria-label="Décris ton repas" placeholder="Ex. J’ai mangé 150 g de poulet, 200 g de riz cuit et une pomme.">${esc(drafts[day])}</textarea>
- <div class="between">${btn('manual',icon('plus',18)+'Saisie manuelle','link')}${btn('analyse',icon('sparkles',18)+'Analyser le repas','primary')}</div><div class="quickEntry">${btn('quick',icon('star',19)+'Repas rapides <span>'+favorites().length+' favori'+(favorites().length===1?'':'s')+'</span>'+icon('chevron-right',17),'quickLink')}<span class="quickNote">Favoris et repas récents, prêts à réutiliser.</span></div><div class="questMini">${btn('page-adventure',icon('mountain-snow',19)+' Quêtes du jour <span>'+RPG.dayCount(p.daily)+'/3</span>'+icon('chevron-right',17),'quickLink')}</div></section>
+ <div id="analysis-status" aria-live="polite" aria-atomic="true"></div>
+ <div class="between">${btn('manual',icon('plus',18)+'Saisie manuelle','link')}${btn('analyse',icon('sparkles',18)+'Analyser le repas','primary','id="analyse-button"')}</div><div class="quickEntry">${btn('quick',icon('star',19)+'Repas rapides <span>'+favorites().length+' favori'+(favorites().length===1?'':'s')+'</span>'+icon('chevron-right',17),'quickLink')}<span class="quickNote">Favoris et repas récents, prêts à réutiliser.</span></div><div class="questMini">${btn('page-adventure',icon('mountain-snow',19)+' Quêtes du jour <span>'+RPG.dayCount(p.daily)+'/3</span>'+icon('chevron-right',17),'quickLink')}</div></section>
  <section class="summary card"><div class="between"><div><div class="eyebrow">Repères du jour</div><h2>Mes apports</h2></div>${ibtn('rules','circle-help','Règles de progression')}</div>
  <div class="gaugeRow"><div class="ring" style="--pc:${Math.min(pc,100)}%"><div><strong>${fmt(v[0])}</strong><span>/ ${fmt(t[0])} kcal</span></div></div>
  <div class="macros">${macro.slice(1).map((m,n)=>{let i=n+1;return `<div><div class="between"><b>${m}</b><span>${dec(v[i])} / ${fmt(t[i])} g</span></div><div class="track"><i style="width:${Math.min(100,v[i]/t[i]*100)}%;background:${colors[i]}"></i></div></div>`}).join('')}</div></div>
@@ -176,12 +235,13 @@ function adventurePage(p){
 
 function profilePage(){
  let a=state.profile;return `<div class="heading"><h1>Mon profil</h1></div><div class="grid"><section class="card"><h2>${esc(a.name)||'Mon programme'}</h2><p>${a.age} ans · ${a.height} cm · ${dec(a.weight)} kg</p><p>${goals[a.goal][1]} · Activité ${activities[a.active][1].toLowerCase()}</p>${targetList(targets(a))}${demo?'<p class="hint">Profil fictif et non modifiable dans la démo publique.</p>':btn('edit','Modifier mon profil','primary wide')}</section>
- <section class="card prose"><h2>Mes données</h2><p>${demo?'Les modifications de la démo restent temporaires et disparaissent au rechargement.':'Le profil, les repas, les favoris et les niveaux sont conservés dans le stockage local chiffré de ce navigateur. Ils ne sont pas synchronisés entre appareils. Effacer les données du navigateur les supprimera.'}</p><details><summary>Calcul des objectifs</summary>${infoText}</details><details><summary>Analyse des repas et sources</summary><p>Un modèle local de classification par plus proche voisin compare les mots de ton repas aux noms et synonymes des aliments. Les quantités sont calculées à partir des unités ou de portions usuelles. Si tu ne donnes aucune quantité, Kibo peut proposer la médiane de tes 2 à 5 portions pesées ou corrigées les plus proches sur 90 jours, en privilégiant le même type de repas. Les recettes et les marques peuvent varier. Vérifie toujours les résultats.</p><p>Source : <a href="https://ciqual.anses.fr/" target="_blank" rel="noopener">Anses, table Ciqual 2020</a>, 3 092 références exploitables. Énergie manquante estimée avec les facteurs 4/4/9, traces comptées à zéro et valeurs sous seuil à mi-seuil. Skyr et whey sont deux profils indicatifs ajoutés. Les liquides sont approximés à 1 g/ml.</p></details>${demo?'':btn('delete','Effacer mes données','link danger')}</section></div>`
+ <section class="card prose"><h2>Mes données</h2><p>${demo?'Les modifications de la démo restent temporaires et disparaissent au rechargement.':'Le profil, les repas, les favoris et les niveaux sont conservés dans le stockage local chiffré de ce navigateur. Ils ne sont pas synchronisés entre appareils. Effacer les données du navigateur les supprimera.'}</p><details><summary>Calcul des objectifs</summary>${infoText}</details><details><summary>Analyse des repas et sources</summary><p>${demo?'Dans cette démo, l’estimation reste locale, sans appel IA.':'En mode privé, seuls les mots du repas sont transmis à ton serveur d’estimation. Les deux modèles proposent des aliments et des quantités, puis Kibo calcule les apports depuis les références Ciqual. Les erreurs d’identification et de portion restent possibles. Le mode de secours Ciqual ne fait appel à aucun modèle génératif.'}</p><p>En mode Ciqual sans IA, un modèle local de classification par plus proche voisin compare les mots de ton repas aux noms et synonymes des aliments. Les quantités sont calculées à partir des unités ou de portions usuelles. Si tu ne donnes aucune quantité, Kibo peut proposer la médiane de tes 2 à 5 portions pesées ou corrigées les plus proches sur 90 jours, en privilégiant le même type de repas. Les recettes et les marques peuvent varier. Vérifie toujours les résultats.</p><p>Source : <a href="https://ciqual.anses.fr/" target="_blank" rel="noopener">Anses, table Ciqual 2020</a>, 3 092 références exploitables. Énergie manquante estimée avec les facteurs 4/4/9, traces comptées à zéro et valeurs sous seuil à mi-seuil. Skyr et whey sont deux profils indicatifs ajoutés. Les liquides sont approximés à 1 g/ml.</p></details>${demo?'':btn('delete','Effacer mes données','link danger')}</section></div>`
 }
 function render(up=false){
+ cancelEstimate(false);
  if(!state||editing)setup();else{
  let p=progress();app.innerHTML=nav(p)+`<main class="dashboard">${demo?'<div class="demo">Mode démo · Données fictives, modifications temporaires · Aucun stockage personnel</div>':''}${page==='journal'?daily(p):page==='progress'?progressPage(p):page==='adventure'?adventurePage(p):profilePage()}</main>`;
- if($('#sentence'))$('#sentence').oninput=e=>drafts[day]=e.target.value;
+ if($('#sentence'))$('#sentence').oninput=e=>{drafts[day]=e.target.value;cancelEstimate(false)};
  if($('#date'))$('#date').onchange=e=>{if(e.target.value&&e.target.validity.valid){day=e.target.value;render()}}
  }
  if(up)window.scrollTo(0,0)
@@ -198,6 +258,8 @@ function editMeal(index=-1,parsed={items:[],miss:[]},manual=false){
 function drawReview(search=false){
  const r=review;
  show(r.index>=0?'Modifier le repas':'Vérifie ton repas',`
+ ${r.source?'<div class="estimate-source">'+icon('sparkles',16)+esc(r.source)+'</div>':''}
+ ${r.warnings?.length?'<p class="warning">'+esc(r.warnings.join(' · '))+'</p>':''}
  <select aria-label="Type de repas" id="mealtype">${meals.map((v,i)=>`<option value="${i}" ${r.type===i?'selected':''}>${v}</option>`).join('')}</select>
  ${r.miss.length?`<p class="warning">Éléments non comptés : ${esc(r.miss.join(', '))}. Ajoute les aliments manquants ci-dessous.</p>`:''}
  ${!r.items.length?'<p>Recherche un aliment ou saisis les valeurs de son emballage.</p>':'<p class="hint">Vérifie les portions et la cuisson. Chaque quantité correspond au poids total en grammes.</p>'}
@@ -238,6 +300,54 @@ async function saveMeal(remove=false){
  await persist();render();
  notify(remove?'Repas supprimé · XP conservés':questMessage(reward)||'Repas enregistré')
 }
+let activeEstimate=null, fallback=null;
+function resetEstimateUI(){
+ const region=$('#analysis-status');if(region)region.replaceChildren();
+ const button=$('#analyse-button');if(button){button.disabled=false;button.removeAttribute('aria-busy')}
+}
+function cancelEstimate(announce=false){
+ if(activeEstimate)activeEstimate.controller.abort();
+ activeEstimate=null;fallback=null;resetEstimateUI();
+ if(announce){$('#sentence')?.focus();notify('Analyse annulée. Ton texte est conservé.')}
+}
+function localReview(text,label){
+ editMeal(-1,{...adaptPortions(parseMeal(text),state.days,day,currentMeal(text)),source:label})
+}
+function normaliseAnswer(payload){
+ // Accept only the small public result DTO. Never interpolate model output in HTML.
+ const strings=(value,max)=>Array.isArray(value)?value.slice(0,max).filter(v=>typeof v==='string').map(v=>v.slice(0,200)):[];
+ if(payload?.method!=='dual-local-ai'||!Array.isArray(payload.items)||payload.items.length>12||!payload.items.length)throw Error('invalid');
+ const items=payload.items.map(row=>{
+  if(!row||!['number','string'].includes(typeof row.id)||!Object.hasOwn(food,String(row.id))||!Number.isFinite(row.g)||row.g<0.1||row.g>5000)throw Error('invalid');
+  return {id:String(row.id),g:row.g,estimated:row.estimated!==false}
+ });
+ return {items,miss:strings(payload.unknown,40),warnings:strings(payload.warnings,8),source:'Estimé par les deux modèles IA · valeurs Ciqual'}
+}
+function estimateFailure(text,status){
+ const region=$('#analysis-status');if(!region)return;
+ const denied=status===401||status===403;
+ const messages={401:'Ta session a expiré.',403:'L’accès privé a été refusé.',422:'Les modèles ne proposent pas une estimation exploitable.',429:'Le moteur traite déjà une demande.'};
+ fallback=denied?null:{day,text};
+ region.innerHTML=`<div class="estimate-failure"><strong>${messages[status]||'Les deux modèles n’ont pas pu terminer l’analyse.'}</strong><p>${denied?'Reconnecte-toi pour utiliser le moteur privé.':'Ton texte est conservé. Réessaie, ajuste ta phrase ou utilise la table Ciqual sans IA.'}</p><div>${denied?'<a class="outline" href="/">Revenir à la connexion</a>':btn('localFallback','Estimer avec Ciqual sans IA','soft')+btn('analyse','Réessayer avec l’IA','link')}</div></div>`
+}
+async function analyseMeal(){
+ const input=$('#sentence'),text=input?.value.trim();if(!text){input?.focus();return notify('Décris ton repas pour lancer l’analyse.')}
+ if(activeEstimate)return;
+ if(demo||!ownerMode)return localReview(text,'Démo · estimation Ciqual sans IA');
+ const region=$('#analysis-status'),button=$('#analyse-button'),job={controller:new AbortController(),day};
+ fallback=null;activeEstimate=job;button.disabled=true;button.setAttribute('aria-busy','true');
+ region.innerHTML=labScene('Atelier Kibo · IA privée','Analyse du repas','Deux modèles examinent les aliments et les portions.',btn('cancelEstimate','Annuler','lab-cancel'),true);
+ const timer=setTimeout(()=>job.controller.abort(),180000);
+ try{
+  const res=await fetch('/api/meals/estimate',{method:'POST',credentials:'same-origin',mode:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-Kibo-Estimate':'1'},body:JSON.stringify({text}),signal:job.controller.signal});
+  if(!res.ok)throw Object.assign(Error('http'),{status:res.status});
+  const result=normaliseAnswer(await res.json());
+  if(activeEstimate!==job)return;
+  if(day!==job.day||$('#sentence')?.value.trim()!==text){resetEstimateUI();return}
+  resetEstimateUI();editMeal(-1,result)
+ }catch(error){if(activeEstimate===job){resetEstimateUI();if(day===job.day&&$('#sentence')?.value.trim()===text)estimateFailure(text,error.status)}}
+ finally{clearTimeout(timer);if(activeEstimate===job)activeEstimate=null}
+}
 let ready=false;
 async function loadFoods(){
  const res=await fetch('ciqual.json');if(!res.ok)throw Error();train(await res.json());ready=true
@@ -245,13 +355,18 @@ async function loadFoods(){
 const loading=loadFoods().catch(()=>{});
 async function act(a){
  const [action,n]=a.split('-'),k=+n;
+ if(a==='cancelEstimate')return cancelEstimate(true);
+ if(a==='localFallback'){
+  const f=fallback;if(!f||day!==f.day||$('#sentence')?.value.trim()!==f.text)return;
+  cancelEstimate(false);return localReview(f.text,'Estimation Ciqual sans IA')
+ }
+ if(a!=='analyse'&&(activeEstimate||fallback))cancelEstimate(false);
  if(['analyse','manual','demo','confirmProfile'].includes(a)){
   if(!ready){await loading;if(!ready)try{await loadFoods()}catch{return notify('Impossible de charger la table. Réessaie dans un instant.')}}
   if(a==='demo'){if(ownerMode)return;drafts={};return startDemo()}
   if(a!=='confirmProfile'){
   if(a==='manual')return editMeal(-1,undefined,true);
-  let t=$('#sentence').value.trim();if(!t){$('#sentence').focus();return notify('Décris ton repas pour lancer l’analyse.')}
-  return editMeal(-1,adaptPortions(parseMeal(t),state.days,day,currentMeal(t)))
+  return analyseMeal()
   }
  }
  if(action==='journey'){
@@ -272,6 +387,7 @@ async function act(a){
  if(action==='swap'){let it=review.items[k];it.id=String(rawPairs[it.id]||Object.keys(rawPairs).find(x=>rawPairs[x]==it.id));return drawReview()}
  if(action==='food'){review.items.push({id:n,g:base(n),estimated:true});return drawReview()}
  switch(a){
+ case 'previewLab':if(demo)return show('L’atelier des shakers',labScene('Aperçu · démonstration','Le laboratoire Kibo','Les shakers accompagnent les moments de calcul dans l’espace privé.','',true)+'<p class="hint">Aperçu visuel uniquement : aucun modèle IA n’est exécuté ici et aucun repas n’est envoyé.</p>');return;
  case 'quick':return quickList();
  case 'additem':return drawReview($('#addbox').hidden);
  case 'saveMeal':return saveMeal();
@@ -294,7 +410,7 @@ async function act(a){
  modal.close();state=state||{days:{}};state.profile=clone(draft);if(state.days[today()])state.days[today()].targets=targets(draft);
  ensureGame();await persist();editing=false;day=today();page='journal';break;
  case 'delete':return show('Effacer tes données ?',`<p>Ton profil, tes favoris, ton historique et ta progression seront définitivement supprimés de ce navigateur.</p><div class="actions">${btn('close','Annuler')}${btn('erase','Tout effacer','primary')}</div>`);
- case 'erase':if(!ownerMode||demo)return;await vault.erase();modal.close();state=null;draft={goal:0,active:2};step=0;drafts={};break;
+ case 'erase':if(!ownerMode||demo)return;await withBusy('Effacement du journal',()=>vault.erase());modal.close();state=null;draft={goal:0,active:2};step=0;drafts={};break;
  case 'prev':if(day>'2000-01-01')day=shift(day,-1);break;
  case 'next':if(day<today())day=shift(day,1);break;
  case 'weekbefore':day=shift(day,-7);break;
@@ -308,12 +424,13 @@ modal.onclick=e=>{if(e.target===modal){let r=modal.getBoundingClientRect();if(e.
 function rollover(){if(previousToday!==today()&&!modal.open){if(day===previousToday)day=today();previousToday=today();if(state&&!editing)render()}}
 setInterval(rollover,30000);document.addEventListener('visibilitychange',rollover);
 async function boot(){
+ app.innerHTML='<main class="boot-lab" role="status">'+labScene('Kibo · nutrition','Préparation du journal','Chargement des références alimentaires.')+'</main>';
  try{await loading;if(!ready)throw Error('Table indisponible');
   if(!ownerMode){startDemo();return}
   state=await vault.read();render(true)
  }catch{app.innerHTML='<main class="dashboard"><h1>Chargement interrompu</h1><p>Les données existantes sont conservées. Réessaie ou reconnecte-toi.</p><a class="outline" href="">Réessayer</a></main>'}
 }
-document.addEventListener('submit',async e=>{if(e.target.getAttribute('action')==='/auth/logout'){e.preventDefault();await vault.flush().catch(()=>{});try{const reply=await fetch('/auth/logout',{method:'POST',credentials:'same-origin',mode:'same-origin',headers:{'X-Kibo-Logout':'1'}});if(!reply.ok&&reply.status!==401)throw Error();location.replace('/')}catch{notify('Déconnexion indisponible. Réessaie.')}}});
-async function checkSession(){if(!ownerMode)return;try{const reply=await fetch('/auth/session',{credentials:'same-origin',cache:'no-store'});if([401,403,503].includes(reply.status)){app.replaceChildren();if(modal.open)modal.close();await vault.flush().catch(()=>{});location.replace('/')}}catch{/* Preserve data if temporarily offline. */}}
+document.addEventListener('submit',async e=>{if(e.target.getAttribute('action')==='/auth/logout'){e.preventDefault();cancelEstimate(false);await withBusy('Déconnexion',async()=>{await vault.flush().catch(()=>{});try{const reply=await fetch('/auth/logout',{method:'POST',credentials:'same-origin',mode:'same-origin',headers:{'X-Kibo-Logout':'1'}});if(!reply.ok&&reply.status!==401)throw Error();location.replace('/')}catch{notify('Déconnexion indisponible. Réessaie.')}})}});
+async function checkSession(){if(!ownerMode)return;try{const reply=await fetch('/auth/session',{credentials:'same-origin',cache:'no-store'});if([401,403,503].includes(reply.status)){leavingSession=true;cancelEstimate(false);backgroundWaits.clear();refreshBackgroundWait();app.replaceChildren();if(modal.open)modal.close();await vault.flush().catch(()=>{});location.replace('/')}}catch{/* Preserve data if temporarily offline. */}}
 if(ownerMode){document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSession()});window.addEventListener('pageshow',e=>{if(e.persisted)checkSession()});setInterval(checkSession,120000)}
 boot()

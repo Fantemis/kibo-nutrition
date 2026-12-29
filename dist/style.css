@@ -278,3 +278,49 @@ body{background:radial-gradient(ellipse at 85% 0%,#fbead7 0%,transparent 42%),va
 .achievementGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:17px}.achievement{display:flex;align-items:center;gap:9px;padding:12px;border-radius:13px;background:#f7f5f0;border:1px solid #e5e0d7;min-width:0}.achievement.earned{background:#fff5da;border-color:#e8d39a}.achievementIcon{font-size:1.5rem;filter:grayscale(1);opacity:.65}.achievement.earned .achievementIcon{filter:none;opacity:1}.achievement small,.achievementStatus{display:block;font-size:.72rem;color:#625b50}.achievementStatus{font-weight:750;margin-top:4px}.achievement.earned .achievementStatus{color:#835811}.rankHeading{margin:23px 0 12px}.rankGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.rankChip{display:grid;place-items:center;text-align:center;background:#f6f3ed;border:1px solid #e5ded2;gap:4px;padding:11px 5px;border-radius:13px;min-width:0;font-size:.82rem}.rankChip>span{font-size:1.5rem;filter:grayscale(1);opacity:.65}.rankChip.earned{border:2px solid var(--rank-chip);background:#fff}.rankChip.earned>span{filter:none;opacity:1}.rankChip small{font-size:.7rem}.lesson{background:#edf5ee;border-radius:15px;padding:20px;margin:15px 0;color:#245a47}.lesson span{font-size:2rem;display:block;margin-bottom:12px}.lesson p{color:#375d4f}.questMini{border-top:1px solid #efdfd0;margin-top:12px;padding-top:7px}.questMini .quickLink{color:#2c6956}.questMini .quickLink span{background:#e8f4ec;color:#28654e}
 @media(max-width:900px){.questHero{grid-template-columns:1fr;min-height:0}.questScenery{min-height:170px}.rankOrb{width:115px;height:115px;font-size:1.5rem}.rankOrb img,.rankOrb .foxGear{width:70px;height:68px;top:33px}.questHeroCopy{padding:23px}.questHero h2{font-size:2rem}.adventureGrid{grid-template-columns:1fr;gap:14px}.expeditionGrid{grid-template-columns:1fr}.expeditionTile p{min-height:0}.achievementGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.rankGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.inapp nav button{min-height:48px;font-size:.75rem}}
 @media(max-width:430px){.questHeroCopy{padding:18px}.heroStats{gap:6px}.heroStats>div{padding:9px 5px}.heroStats span{font-size:.69rem}.questRow{gap:8px;align-items:flex-start}.questIcon{width:34px;height:34px}.questBtn{font-size:.74rem;max-width:106px;min-height:42px}.questCopy h3,.achievement h3{font-size:.91rem}.questCopy p{font-size:.78rem}.achievement{padding:10px 8px;gap:6px}.achievementIcon{font-size:1.25rem}.heroFoot{flex-wrap:wrap}.rankGrid{gap:6px}.rankChip b{font-size:.78rem}}
+
+/* The Kibo lab: low-cost transform animation, no third-party imagery. */
+.boot-lab{display:grid;min-height:70vh;place-items:center;padding:20px}
+.boot-lab .kibo-lab{width:min(100%,520px)}
+.kibo-lab{--juice:#ffad6e;--cap:#fff3d4;--bottle:#eddfce;--rim:#78442f;display:grid;grid-template-columns:106px minmax(0,1fr) auto;align-items:center;gap:12px;padding:14px 16px 14px 9px;border:1px solid #5b3b38;border-radius:20px;background:radial-gradient(ellipse at 12% 100%,#744632 0,transparent 58%),linear-gradient(115deg,#493332,#2f2536 88%);color:#fff3e4;isolation:isolate}
+.kibo-scene{display:block;width:100%;height:auto;color:#f5c99c;overflow:visible}
+.kibo-bottle{transform-box:fill-box;transform-origin:50% 65%;animation:kibo-shake 1.85s ease-in-out infinite}
+.kibo-bottle.back{--cap:#d1ede0;--juice:#8cd3b9;--rim:#366151;--bottle:#dae8db;animation-delay:-.65s}
+.kibo-track{fill:none;stroke:#ddae91;stroke-width:1;stroke-opacity:.55;stroke-dasharray:3 4}
+.kibo-dust{transform-origin:50% 50%;animation:kibo-drift 2.8s ease-in-out infinite alternate}
+.kibo-lab-copy{display:grid;gap:5px;min-width:0}
+.kibo-lab-copy small{color:#ffd2ae;text-transform:uppercase;font-size:.67rem;font-weight:800;letter-spacing:.13em}
+.kibo-lab-copy strong{font-size:clamp(1.05rem,3vw,1.32rem);line-height:1.13}
+.kibo-lab-copy span{font-size:.84rem;line-height:1.4;color:#efdfda}
+.lab-cancel{min-height:44px;background:transparent;color:#ffe9df;border:1px solid #ad8e85;border-radius:12px;font-weight:650;padding:7px 10px}
+#analysis-status:not(:empty){margin:0 0 14px}
+#background-wait:not([hidden]){position:fixed;z-index:18;inset:auto 16px max(16px,env(safe-area-inset-bottom)) auto;max-width:min(360px,calc(100vw - 32px));pointer-events:none}
+#background-wait .kibo-lab{grid-template-columns:54px minmax(0,1fr);padding:9px 14px}
+.estimate-failure{border:1px solid #dbad83;border-radius:16px;background:#fff2df;padding:14px;color:#653520}
+.estimate-failure p{margin:5px 0 10px;font-size:.9rem}.estimate-failure>div{display:flex;flex-wrap:wrap;gap:6px}
+.estimate-source{display:inline-flex;align-items:center;gap:7px;margin:9px 0;color:#754325;background:#fff1df;border-radius:9px;padding:7px 10px;font-weight:650;font-size:.82rem}
+@keyframes kibo-shake{0%,55%,100%{transform:translateY(0) rotate(0)}12%{transform:translateY(-4px) rotate(10deg)}24%{transform:translateY(1px) rotate(-8deg)}36%{transform:translateY(-2px) rotate(5deg)}}
+@keyframes kibo-drift{to{transform:translate(1px,-3px)}}
+@media(max-width:600px){.kibo-lab{grid-template-columns:74px minmax(0,1fr);gap:5px 9px;padding:12px}.lab-cancel{grid-column:2;justify-self:start;margin-top:3px}#background-wait:not([hidden]){bottom:calc(82px + env(safe-area-inset-bottom))}}
+@media(prefers-reduced-motion:reduce){.kibo-bottle,.kibo-dust{animation:none!important}}
+.lab-preview{display:inline-flex;align-items:center;gap:6px;min-height:44px;background:transparent;color:#94411e;padding:5px 0;font-size:.86rem;font-weight:650;border:0;text-decoration:underline;text-underline-offset:3px}
+/* Expanded laboratory scene for actual inference and its explicitly labeled preview. */
+.kibo-lab-hero{position:relative;grid-template-columns:1fr;gap:6px;justify-items:center;text-align:center;padding:17px 18px 22px;overflow:hidden;border-color:#805744;border-radius:22px;background:radial-gradient(ellipse at 42% 27%,#79513d 0,transparent 58%),radial-gradient(ellipse at 87% 14%,#52635288 0,transparent 43%),linear-gradient(151deg,#3b2637,#261e31 83%);box-shadow:inset 0 1px 0 #fff2ce18,0 8px 26px #47313a22}
+.kibo-lab-hero .kibo-hero-scene{width:min(100%,345px);margin:-8px 0 -7px}
+.kibo-lab-hero .kibo-lab-copy{gap:9px;justify-items:center}
+.kibo-lab-hero .kibo-lab-copy small{display:flex;align-items:center;gap:7px;letter-spacing:.13em;border:1px solid #dcbba748;padding:6px 9px;border-radius:40px;background:#3324319c}
+.kibo-lab-hero .kibo-lab-copy strong{font-size:clamp(1.4rem,4vw,2rem);font-weight:780;letter-spacing:-.04em}
+.kibo-lab-hero .kibo-lab-copy span{font-size:.92rem;max-width:31ch}
+.kibo-lab-hero .lab-cancel{grid-column:1;justify-self:center;min-height:44px;min-width:110px;margin:9px 0 0;padding:8px 20px}
+.kibo-lab-hero .lab-cancel:focus-visible{outline:2px solid #fff3cc;outline-offset:3px}
+.lab-live{height:6px;width:6px;flex-shrink:0;border-radius:50%;background:#ffcf8e;box-shadow:0 0 10px #ffc17a}
+.kibo-hero-scene .front{--hero-edge:#9f673f;--hero-cap:#ffedc2}
+.kibo-hero-scene .back{--hero-edge:#39685f;--hero-cap:#d7eee0}
+.kibo-hero-scene .kibo-bottle{animation-duration:2.55s}
+.kibo-hero-scene .kibo-orbits,.kibo-hero-scene .kibo-sweep{transform-box:view-box;transform-origin:50% 50%;animation:kibo-breathe 5s ease-in-out infinite alternate}
+.kibo-hero-scene .kibo-bubbles{animation:kibo-bubble 3.1s ease-in-out infinite alternate}
+.kibo-hero-scene .kibo-dust-hero{animation-duration:3.6s}
+@keyframes kibo-breathe{to{opacity:.55;transform:rotate(5deg)}}
+@keyframes kibo-bubble{0%{opacity:.5;transform:translateY(4px)}100%{opacity:.9;transform:translateY(-6px)}}
+@media(max-width:600px){.kibo-lab-hero{padding:14px 12px 19px;gap:5px}.kibo-lab-hero .kibo-hero-scene{width:min(100%,288px)}}
+@media(prefers-reduced-motion:reduce){.kibo-hero-scene .kibo-orbits,.kibo-hero-scene .kibo-sweep,.kibo-hero-scene .kibo-bubbles{animation:none!important}}
