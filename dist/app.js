@@ -176,7 +176,7 @@ function adventurePage(p){
 
 function profilePage(){
  let a=state.profile;return `<div class="heading"><h1>Mon profil</h1></div><div class="grid"><section class="card"><h2>${esc(a.name)||'Mon programme'}</h2><p>${a.age} ans · ${a.height} cm · ${dec(a.weight)} kg</p><p>${goals[a.goal][1]} · Activité ${activities[a.active][1].toLowerCase()}</p>${targetList(targets(a))}${demo?'<p class="hint">Profil fictif et non modifiable dans la démo publique.</p>':btn('edit','Modifier mon profil','primary wide')}</section>
- <section class="card prose"><h2>Mes données</h2><p>Le profil, les repas, les favoris et les niveaux sont conservés dans le stockage local de ce navigateur. Ils ne sont pas synchronisés entre appareils. Effacer les données du navigateur les supprimera.</p><details><summary>Calcul des objectifs</summary>${infoText}</details><details><summary>Analyse des repas et sources</summary><p>Un modèle local de classification par plus proche voisin compare les mots de ton repas aux noms et synonymes des aliments. Les quantités sont calculées à partir des unités ou de portions usuelles. Si tu ne donnes aucune quantité, Kibo peut proposer la médiane de tes 2 à 5 portions pesées ou corrigées les plus proches sur 90 jours, en privilégiant le même type de repas. Les recettes et les marques peuvent varier. Vérifie toujours les résultats.</p><p>Source : <a href="https://ciqual.anses.fr/" target="_blank" rel="noopener">Anses, table Ciqual 2020</a>, 3 092 références exploitables. Énergie manquante estimée avec les facteurs 4/4/9, traces comptées à zéro et valeurs sous seuil à mi-seuil. Skyr et whey sont deux profils indicatifs ajoutés. Les liquides sont approximés à 1 g/ml.</p></details>${demo?'':btn('delete','Effacer mes données','link danger')}</section></div>`
+ <section class="card prose"><h2>Mes données</h2><p>${demo?'Les modifications de la démo restent temporaires et disparaissent au rechargement.':'Le profil, les repas, les favoris et les niveaux sont conservés dans le stockage local chiffré de ce navigateur. Ils ne sont pas synchronisés entre appareils. Effacer les données du navigateur les supprimera.'}</p><details><summary>Calcul des objectifs</summary>${infoText}</details><details><summary>Analyse des repas et sources</summary><p>Un modèle local de classification par plus proche voisin compare les mots de ton repas aux noms et synonymes des aliments. Les quantités sont calculées à partir des unités ou de portions usuelles. Si tu ne donnes aucune quantité, Kibo peut proposer la médiane de tes 2 à 5 portions pesées ou corrigées les plus proches sur 90 jours, en privilégiant le même type de repas. Les recettes et les marques peuvent varier. Vérifie toujours les résultats.</p><p>Source : <a href="https://ciqual.anses.fr/" target="_blank" rel="noopener">Anses, table Ciqual 2020</a>, 3 092 références exploitables. Énergie manquante estimée avec les facteurs 4/4/9, traces comptées à zéro et valeurs sous seuil à mi-seuil. Skyr et whey sont deux profils indicatifs ajoutés. Les liquides sont approximés à 1 g/ml.</p></details>${demo?'':btn('delete','Effacer mes données','link danger')}</section></div>`
 }
 function render(up=false){
  if(!state||editing)setup();else{
@@ -224,13 +224,18 @@ function updateTotal(){
 }
 async function saveMeal(remove=false){
  const r=review;
+ if(!r)return;
+ // Consommer la validation avant la première attente : un double clic ne doit
+ // ni dupliquer le repas ni supprimer la ligne suivante.
+ review=null;
+ modal.close();
  const rec=state.days[day]??={targets:targets(state.profile),meals:[]};
  let item={items:r.items,type:r.type};
  if(remove)rec.meals.splice(r.index,1);else if(r.index<0){rec.meals.push(item);delete drafts[day]}else rec.meals[r.index]=item;
  if(!rec.meals.length)delete state.days[day];
  if(!remove&&r.remember)rememberMeal(item);
  const reward=remove?null:completeQuest('log');
- await persist();modal.close();render();
+ await persist();render();
  notify(remove?'Repas supprimé · XP conservés':questMessage(reward)||'Repas enregistré')
 }
 let ready=false;
@@ -306,7 +311,7 @@ async function boot(){
  try{await loading;if(!ready)throw Error('Table indisponible');
   if(!ownerMode){startDemo();return}
   state=await vault.read();render(true)
- }catch{app.innerHTML='<main class="dashboard"><h1>Chargement interrompu</h1><p>Les données existantes sont conservées. Réessaie ou reconnecte-toi.</p><a class="outline" href="/">Réessayer</a></main>'}
+ }catch{app.innerHTML='<main class="dashboard"><h1>Chargement interrompu</h1><p>Les données existantes sont conservées. Réessaie ou reconnecte-toi.</p><a class="outline" href="">Réessayer</a></main>'}
 }
 document.addEventListener('submit',async e=>{if(e.target.getAttribute('action')==='/auth/logout'){e.preventDefault();await vault.flush().catch(()=>{});try{const reply=await fetch('/auth/logout',{method:'POST',credentials:'same-origin',mode:'same-origin',headers:{'X-Kibo-Logout':'1'}});if(!reply.ok&&reply.status!==401)throw Error();location.replace('/')}catch{notify('Déconnexion indisponible. Réessaie.')}}});
 async function checkSession(){if(!ownerMode)return;try{const reply=await fetch('/auth/session',{credentials:'same-origin',cache:'no-store'});if([401,403,503].includes(reply.status)){app.replaceChildren();if(modal.open)modal.close();await vault.flush().catch(()=>{});location.replace('/')}}catch{/* Preserve data if temporarily offline. */}}
