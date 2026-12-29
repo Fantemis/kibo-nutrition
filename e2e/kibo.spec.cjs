@@ -285,6 +285,34 @@ test('IA privée : shaker animé, une seule requête, portions et avertissements
  await grams.fill('190');await dialog.getByRole('button',{name:'Ajouter au journal'}).click();
  await expect(loader).toHaveCount(0);expect(calls).toBe(1)
 });
+test('IA privée : provenance, repère habituel et correction ciblée à chaque aliment',async({page})=>{
+ await setupJournal(page);
+ await page.route('**/api/meals/estimate',route=>route.fulfill({status:200,json:{...aiReply,
+   items:[{id:'13005',g:120,estimated:true},{id:'9104',g:500,estimated:true},{id:'19600',g:125,estimated:false}],
+   portions:[{id:'13005',basis:'reference',flags:[],referenceGrams:null},
+     {id:'9104',basis:'estimated',flags:['cooking','outlier','<script>fake</script>'],referenceGrams:150},
+     {id:'19600',basis:'entered',flags:[],referenceGrams:null}],unknown:[]}}));
+ await page.getByLabel('Décris ton repas').fill('une banane, du riz, 125 g de yaourt');
+ await page.getByRole('button',{name:'Analyser le repas'}).click();
+ const dialog=page.getByRole('dialog');
+ await expect(dialog.getByText('Portion estimée · repère Kibo')).toBeVisible();
+ await expect(dialog.getByText('Poids renseigné dans le repas')).toBeVisible();
+ await expect(dialog.getByText(/Repère Kibo : 150 g/)).toBeVisible();
+ await expect(dialog.getByText(/Poids très différent du repère/)).toBeVisible();
+ await expect(dialog.getByText('fake',{exact:false})).toHaveCount(0);
+ const grams=dialog.getByRole('spinbutton',{name:/Riz blanc cuit/});
+ await expect(grams).toHaveValue('500'); // no silent reduction
+ await grams.fill('200');
+ await expect(dialog.getByText('Poids ajusté par toi')).toBeVisible();
+ await expect(dialog.getByText(/Poids très différent du repère/)).toHaveCount(0);
+ await expect(dialog.getByText('Vérifie cru ou cuit',{exact:true})).toBeVisible();
+ await dialog.getByRole('button',{name:'Pesé cru ?'}).click();
+ await expect(dialog.getByRole('spinbutton',{name:/Riz blanc cru/})).toHaveValue('200');
+ await expect(dialog.getByText('Vérifie cru ou cuit',{exact:true})).toHaveCount(0);
+ expect(await page.locator('html').evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true);
+ await dialog.getByRole('button',{name:'Ajouter au journal'}).click();
+ await expect(page.getByRole('button',{name:/Banane.*Riz blanc cru.*Yaourt nature/})).toBeVisible();
+});
 test('IA privée : mouvement réduit, annulation et refus des réponses périmées',async({page})=>{
  await page.emulateMedia({reducedMotion:'reduce'});await setupJournal(page);
  let release;const gate=new Promise(resolve=>release=resolve);
