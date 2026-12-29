@@ -185,5 +185,5 @@ function adaptPortions(parsed,days,date,type){
 
 // Share the exact demo catalogue ranking with the private estimator.
 if (typeof module !== 'undefined') { // eslint-disable-next-line no-undef
- module.exports = { train, searchFood, nameOf, base };
+ module.exports = { train, searchFood, nameOf, base, rawPairs, hasReferencePortion:id=>Object.hasOwn(portions,id) };
 }
