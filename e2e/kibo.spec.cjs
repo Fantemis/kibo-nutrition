@@ -1,4 +1,5 @@
 const { test: base, expect } = require('@playwright/test');
+const {origin}=require('./origin.cjs');
 const {sign,SESSION,OWNER_ID}=require('../server/owner.cjs');
 
 // Chaque test Playwright reçoit un contexte navigateur neuf et indépendant.
@@ -7,7 +8,7 @@ const test = base.extend({
   page: async ({ page }, use) => {
     const uncaughtErrors = [];
     page.on('pageerror', error => uncaughtErrors.push(error.message));
-    await page.context().addCookies([{name:SESSION,value:sign({kind:'session',sub:OWNER_ID,exp:Date.now()+3600000},'e'.repeat(64)),url:'https://127.0.0.1:4173/',secure:true,httpOnly:true,sameSite:'Lax'}]);
+    await page.context().addCookies([{name:SESSION,value:sign({kind:'session',sub:OWNER_ID,exp:Date.now()+3600000},'e'.repeat(64)),url:origin+'/',secure:true,httpOnly:true,sameSite:'Lax'}]);
     await page.clock.setFixedTime(new Date('2027-01-15T12:00:00+01:00'));
     await use(page);
     expect(uncaughtErrors, 'Erreurs JavaScript non interceptées').toEqual([]);
@@ -225,4 +226,31 @@ test('accès propriétaire : coffre chiffré, déconnexion et refus anonyme', as
  await page.goto('/dist/');
  await expect(page.getByRole('heading',{name:'Mon journal'})).toBeVisible();
  expect(await page.evaluate(()=>localStorage.getItem('kibo-owner-v1-encrypted'))).toBe(saved);
+});
+
+test('une double validation ne peut pas ajouter deux fois le même repas', async ({ page }) => {
+  await setupJournal(page);
+  const review = await openReview(page, '100 g de riz cuit');
+  // Simule deux activations rapprochées pendant l’écriture asynchrone du journal.
+  await review.getByRole('button', { name: 'Ajouter au journal' }).evaluate(button => {
+    button.click();
+    button.click();
+  });
+  await expect(review).toBeHidden();
+  const meal = page.getByRole('button', { name: /Riz blanc cuit.*kcal/ });
+  await expect(meal).toHaveCount(1);
+  await page.reload();
+  await expect(meal).toHaveCount(1);
+});
+
+test('la démo récupère après une erreur de chargement en restant sur son sous-chemin', async ({ page }) => {
+  await page.route('**/ciqual.json', route => route.fulfill({ status: 503, body: '' }), { times: 1 });
+  await page.goto('/dist/');
+  await expect(page.getByRole('heading', { name: 'Chargement interrompu' })).toBeVisible();
+  await page.getByRole('link', { name: 'Réessayer' }).click();
+  await expect(page).toHaveURL(origin + '/dist/');
+  await expect(page.getByRole('heading', { name: 'Mon journal' })).toBeVisible();
+  await page.getByRole('button', { name: 'Profil', exact: true }).click();
+  await expect(page.getByText('Les modifications de la démo restent temporaires et disparaissent au rechargement.')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
 });
