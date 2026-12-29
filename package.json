@@ -6,10 +6,10 @@
   "scripts": {
     "serve": "python3 -m http.server 8000 --bind 127.0.0.1 --directory dist",
     "serve:test": "node server/test-web.cjs",
-    "lint": "eslint dist/*.js tests.cjs e2e/*.cjs playwright.config.cjs",
+    "lint": "eslint dist/*.js server/*.cjs api/*.js tests.cjs e2e/*.cjs playwright.config.cjs",
     "check:syntax": "node --check dist/vault.js && node --check server/owner.cjs && node --check server/test-web.cjs && node --check api/owner.js && node --check dist/game.js && node --check dist/app.js && node --check dist/nutrition.js && node --check dist/icons.js && node --check tests.cjs && node --check playwright.config.cjs && node --check e2e/kibo.spec.cjs",
     "test": "npm run test:unit",
-    "test:unit": "node tests.cjs && node --test server/owner.test.cjs",
+    "test:unit": "node tests.cjs && node --test server/*.test.cjs",
     "test:e2e": "playwright test",
     "test:e2e:report": "playwright show-report",
     "check": "npm run lint && npm run check:syntax && npm run test:unit && npm run test:e2e"

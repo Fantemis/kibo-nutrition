@@ -1,6 +1,6 @@
 const { defineConfig, devices } = require('@playwright/test');
 
-const origin = 'https://127.0.0.1:4173';
+const { origin } = require('./e2e/origin.cjs');
 const baseURL = origin + '/';
 const executablePath = process.env.PW_CHROMIUM_EXECUTABLE_PATH;
 

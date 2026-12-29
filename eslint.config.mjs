@@ -38,7 +38,7 @@ export default [
     rules: correctnessRules
   },
   {
-    files: ['*.cjs', 'e2e/*.cjs'],
+    files: ['*.cjs', 'e2e/*.cjs', 'server/*.cjs', 'api/*.js'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'commonjs', globals: globals.node },
     rules: { ...correctnessRules, 'no-useless-catch': 'error' }
   }
