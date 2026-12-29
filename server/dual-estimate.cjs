@@ -80,6 +80,21 @@ function measured(mention) {
   // Reject out-of-range explicit masses rather than replacing them with an invented one.
   return Math.round(n*10)/10;
 }
+// A clearly counted whole hen egg uses the catalogue’s usual edible portion (not an exact weight).
+// Never apply this to egg whites, other species, powders, omelettes or ambiguous recipes.
+function countedEggs(mention,id,source) {
+  if(!['22000','22010','22011','22014','22502','22505'].includes(id)) return null;
+  const normalized=norm(mention);
+  const match=normalized.match(/^(\d{1,2}|un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+(?:œ|oe)ufs?(?:\s+(?:durs?|mollets?|pochés?|cuits?|brouillés?|au plat|à la coque))?$/u);
+  if(!match) return null;
+  // Refuse to override an incomplete citation immediately followed by a modifier or weight.
+  const offset=source.indexOf(normalized);
+  const before=source.slice(0,offset), rest=source.slice(offset+normalized.length);
+  if(/(?:\b(?:de|des|aux|avec|à)|d[’'])\s*$/u.test(before) || /^\s*[,;]?\s*\d+(?:[.,]\d+)?\s*(?:kg|g|grammes?)\b/u.test(rest)) return null;
+  if(rest && !/^\s*(?:[,.;!?]|$|(?:et|mais|sans|avec)\b)/u.test(rest)) return null;
+  const n=Number(match[1])||({un:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10}[match[1]]);
+  return n>=1&&n<=12?n*core.base('22010'):null;
+}
 function createEstimator({getSettings=()=>settings(process.env),fetcher=globalThis.fetch,lookup=getCatalog}={}) {
   let busy=false;
   return async function estimate(text,{signal:clientSignal}={}) {
@@ -121,7 +136,7 @@ function createEstimator({getSettings=()=>settings(process.env),fetcher=globalTh
         const r=rows[i];
         if(typeof verdict.id!=='string' || (verdict.id && !r.candidates.some(f=>f.id===verdict.id))) throw fail(503,'invalid_food_reference');
         if(!verdict.id) {unknown.push(r.mention); continue;}
-        const exact=measured(r.mention), g=exact ?? verdict.grams;
+        const exact=measured(r.mention), g=exact ?? countedEggs(r.mention,verdict.id,source) ?? verdict.grams;
         if(!validMass(g) || Math.round(g*10)<1) {unknown.push(r.mention);continue;}
         items.push({index:i,id:verdict.id,g:Math.round(g*10)/10,estimated:exact===null});
       }

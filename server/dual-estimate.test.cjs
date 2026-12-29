@@ -55,6 +55,17 @@ test('explicit portions in French, limits and compound portions',()=>{
   assert.equal(measured('0,125 kg de riz'),125); assert.equal(measured('80 grammes de riz cru'),80);
   for(const s of ['2 x 40 g de riz','deux bananes','40 à 60 g de riz','40 g de riz et 10 g de sel','2 yaourts de 125 g','deux pots de 40 g','un yaourt avec 15 g de protéines','un shaker à 30 g de protéines par portion','15 g de glucides pour 100 g'])assert.equal(measured(s),null);
 });
+test('counted plain eggs use catalogue usual edible portion, remain editable estimates',async()=>{
+  const egg=async(text,mention=text,id='22010',grams=200)=>factory({foods:[{mention,food:'œuf dur'}]},{unmatched:[],rows:[{index:0,id,grams}]}).estimate(text);
+  for(const meal of ['2 œufs','deux œufs durs','2 oeufs et des haricots']){
+    const mention=meal.includes('et')?'2 oeufs':meal;
+    assert.deepEqual((await egg(meal,mention)).items,[{id:'22010',g:100,estimated:true}]);
+  }
+  assert.deepEqual((await egg('120 g d’œufs')).items,[{id:'22010',g:120,estimated:false}]);
+  assert.equal((await egg('2 œufs de caille','2 œufs')).items[0].g,200);
+  assert.equal((await egg('omelette de 2 œufs','2 œufs')).items[0].g,200);
+  assert.equal((await egg('2 œufs, 120 g','2 œufs')).items[0].g,200);
+});
 test('provider error is private and a competing request is rejected without duplicate work',async()=>{
   let resume,started;
   const ready=new Promise(resolve=>{started=resolve});
