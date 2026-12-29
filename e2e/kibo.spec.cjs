@@ -42,8 +42,11 @@ async function setupJournal(page) {
 }
 
 async function openReview(page, text) {
+  // Existing nutrition tests intentionally verify the explicit, offline-capable Ciqual alternative.
+  await page.route('**/api/meals/estimate', route => route.fulfill({ status:503, json:{error:'unavailable'} }), { times:1 });
   await page.getByRole('textbox', { name: 'Décris ton repas' }).fill(text);
   await page.getByRole('button', { name: 'Analyser le repas' }).click();
+  await page.getByRole('button',{name:'Estimer avec Ciqual sans IA'}).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Vérifie ton repas' })).toBeVisible();
   return dialog;
@@ -253,4 +256,60 @@ test('la démo récupère après une erreur de chargement en restant sur son sou
   await page.getByRole('button', { name: 'Profil', exact: true }).click();
   await expect(page.getByText('Les modifications de la démo restent temporaires et disparaissent au rechargement.')).toBeVisible();
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
+});
+
+
+const aiReply={method:'dual-local-ai',models:['reader','reviewer'],items:[{id:9104,g:187,estimated:true}],unknown:['sauce maison'],warnings:['Vérifier la portion de riz.']};
+test('IA privée : shaker animé, une seule requête, portions et avertissements modifiables', async({page})=>{
+ await setupJournal(page);
+ let release; const gate=new Promise(resolve=>release=resolve); let calls=0;
+ await page.route('**/api/meals/estimate',async route=>{
+  calls++;expect(route.request().method()).toBe('POST');
+  expect(route.request().postDataJSON()).toEqual({text:'du riz avec ma sauce maison'});
+  await gate;await route.fulfill({status:200,json:aiReply})
+ });
+ await page.getByLabel('Décris ton repas').fill('du riz avec ma sauce maison');
+ await page.getByRole('button',{name:'Analyser le repas'}).click();
+ const loader=page.locator('#analysis-status .kibo-lab');
+ await expect(loader).toBeVisible();
+ await expect(page.getByRole('button',{name:'Analyser le repas'})).toBeDisabled();
+ await page.getByLabel('Décris ton repas').press('Control+Enter');
+ await expect(loader).toBeVisible();
+ expect(await page.locator('html').evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true);
+ release();
+ const dialog=page.getByRole('dialog');
+ await expect(dialog.getByText('Estimé par les deux modèles IA · valeurs Ciqual')).toBeVisible();
+ await expect(dialog.getByText(/Éléments non comptés.*sauce maison/)).toBeVisible();
+ await expect(dialog.getByText('Vérifier la portion de riz.')).toBeVisible();
+ const grams=dialog.getByRole('spinbutton',{name:/Riz blanc cuit/});await expect(grams).toHaveValue('187');
+ await grams.fill('190');await dialog.getByRole('button',{name:'Ajouter au journal'}).click();
+ await expect(loader).toHaveCount(0);expect(calls).toBe(1)
+});
+test('IA privée : mouvement réduit, annulation et refus des réponses périmées',async({page})=>{
+ await page.emulateMedia({reducedMotion:'reduce'});await setupJournal(page);
+ let release;const gate=new Promise(resolve=>release=resolve);
+ await page.route('**/api/meals/estimate',async route=>{await gate;await route.fulfill({status:200,json:aiReply}).catch(()=>{})});
+ await page.getByLabel('Décris ton repas').fill('riz');await page.getByRole('button',{name:'Analyser le repas'}).click();
+ const shaker=page.locator('#analysis-status .kibo-bottle.front');await expect(shaker).toBeVisible();
+ expect(await shaker.evaluate(e=>e.ownerDocument.defaultView.getComputedStyle(e).animationName)).toBe('none');
+ await page.getByRole('button',{name:'Annuler',exact:true}).click();
+ await expect(page.locator('#analysis-status .kibo-lab')).toHaveCount(0);
+ release();
+ await expect(page.getByLabel('Décris ton repas')).toHaveValue('riz');
+ await expect(page.getByRole('button',{name:'Analyser le repas'})).toBeEnabled();
+ await expect(page.getByRole('dialog')).toBeHidden()
+});
+test('démo : chargement animé puis analyse explicitement sans IA ni requête privée',async({page})=>{
+ let calls=0;page.on('request',req=>{if(new URL(req.url()).pathname==='/api/meals/estimate')calls++});
+ let release;const gate=new Promise(resolve=>release=resolve);
+ await page.route('**/ciqual.json',async route=>{await gate;await route.continue()});
+ await page.goto('/dist/',{waitUntil:'domcontentloaded'});
+ await expect(page.getByText('Préparation du journal')).toBeVisible();release();
+ await page.getByRole('button',{name:'Aperçu de l’atelier IA'}).click();
+ await expect(page.getByRole('dialog').getByText(/Aperçu visuel uniquement/)).toBeVisible();
+ await page.getByRole('button',{name:'Fermer',exact:true}).click();
+ await page.getByLabel('Décris ton repas').fill('un bol de riz');
+ await page.getByRole('button',{name:'Analyser le repas'}).click();
+ await expect(page.getByRole('dialog').getByText('Démo · estimation Ciqual sans IA')).toBeVisible();
+ expect(calls).toBe(0);
 });
