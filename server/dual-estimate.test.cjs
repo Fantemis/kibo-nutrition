@@ -100,6 +100,28 @@ test('adjacent totals and multipliers recover truncated evidence; independent fo
   const ambiguous=await estimate('2 yaourts de 250 g, au total 800 g','2 yaourts de 250 g','yaourt nature','19600');
   assert.equal(ambiguous.items[0].estimated,true); assert.ok(ambiguous.warnings.some(w=>w.includes('nombre de portions')));
 });
+test('truncated food names recover only adjacent weight; details disclose provenance safely',async()=>{
+  const one=async(text,mention,food,id,g=500)=>factory({foods:[{mention,food}]},{unmatched:[],rows:[{index:0,id,grams:g,basis:'entered',flags:[] }]}).estimate(text);
+  for(const [text,mention,food,id,g,estimated,basis] of [
+    ['150 g de poulet poêlé','poulet poêlé','poulet cuit','36018',150,false,'entered'],
+    ['2 x 40 g de riz','riz','riz cuit','9104',80,false,'entered'],
+    ['une banane de 130 g','une banane','banane','13005',130,false,'entered'],
+    ['environ 180 g de riz','riz','riz cuit','9104',180,true,'approximate'],
+    ['150 à 200 g de riz','riz','riz cuit','9104',500,true,'approximate'],
+    ['150 g de riz et de poulet','riz','riz cuit','9104',500,true,'approximate'],
+    ['150 g de riz et poulet','poulet','poulet cuit','36018',500,true,'estimated'],
+    ['yaourt 15 g de protéines','yaourt','yaourt nature','19600',125,true,'estimated'],
+    ['deux pommes','deux pommes','pomme','13039',300,true,'reference']
+  ]) {
+    const result=await one(text,mention,food,id,id==='19600'?125:500);
+    assert.deepEqual(result.items,[{id,g,estimated}],text);
+    assert.equal(result.portions[0].basis,basis,text);
+  }
+  const ambiguous=await one('du riz','du riz','riz cuit','9104');
+  assert.deepEqual(ambiguous.portions,[{id:'9104',basis:'estimated',flags:['cooking','outlier'],referenceGrams:150}]);
+  const uncertain=await one('2 yaourts de 250 g, au total 800 g','2 yaourts de 250 g','yaourt nature','19600');
+  assert.equal(uncertain.portions[0].basis,'approximate');assert.ok(uncertain.portions[0].flags.includes('quantity'));
+});
 test('raw/cooked choice follows explicit description and signals unresolved ambiguity',async()=>{
   const estimate=async(text)=>factory({foods:[{mention:text,food:'riz cuit'}]},{unmatched:[],rows:[{index:0,id:'9104',grams:250}]}).estimate(text);
   assert.deepEqual((await estimate('150 g de riz cru')).items,[{id:'9100',g:150,estimated:false}]);
