@@ -2,6 +2,7 @@
 const {createHmac,randomBytes,createHash,timingSafeEqual}=require('node:crypto');
 const {readFile}=require('node:fs/promises');
 const path=require('node:path');
+const {createRoute}=require('./estimate-route.cjs');
 const OWNER_ID=26353209;
 const SESSION='__Host-kibo_session',FLOW='__Host-kibo_flow';
 const ASSETS={'app.js':'text/javascript; charset=utf-8','game.js':'text/javascript; charset=utf-8','nutrition.js':'text/javascript; charset=utf-8','icons.js':'text/javascript; charset=utf-8','vault.js':'text/javascript; charset=utf-8','style.css':'text/css; charset=utf-8','ciqual.json':'application/json; charset=utf-8','logo.svg':'image/svg+xml','summit.svg':'image/svg+xml','dm.woff':'font/woff'};
@@ -21,7 +22,8 @@ function respond(res,status,type,body){res.statusCode=status;res.setHeader('Cont
 function redirect(res,url){res.statusCode=303;res.setHeader('Location',url);res.end()}
 function loginPage(res,status,message){respond(res,status,'text/html; charset=utf-8',`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kibo · Accès privé</title><style>body{margin:0;background:#f8f6f1;color:#26272b;font:16px system-ui;display:grid;min-height:100vh;place-items:center}main{background:white;border:1px solid #e6ddd1;padding:2rem;max-width:400px;border-radius:22px;margin:1rem}a{display:block;color:#a93e17;margin-top:1rem}.login{background:#a93e17;color:white;text-align:center;padding:1rem;border-radius:12px;text-decoration:none;font-weight:bold}p{line-height:1.55}</style><main><p>🦊 KIBO · ESPACE PRIVÉ</p><h1>Accès propriétaire</h1><p>${message}</p>${status===503?'':'<a class="login" href="/auth/login">Se connecter avec GitHub</a>'}<a href="https://fantemis.github.io/kibo-nutrition/">Voir la démo publique (données fictives)</a></main></html>`)}
 const validOwner=p=>p&&p.sub===OWNER_ID;
-function createHandler({getConfig=()=>config(),fetcher=globalThis.fetch,now=()=>Date.now(),distDir=path.resolve(__dirname,'../dist')}={}){
+function createHandler({getConfig=()=>config(),fetcher=globalThis.fetch,now=()=>Date.now(),distDir=path.resolve(__dirname,'../dist'),estimate}={}){
+ const estimateRoute=createRoute(estimate);
  return async function handler(req,res){
   baseHeaders(res);const c=getConfig();if(!c)return loginPage(res,503,'Authentification non configurée. L’accès réel est fermé.');
   if(req.headers.host!==c.host)return respond(res,403,'text/plain','Origine non autorisée');
@@ -29,6 +31,7 @@ function createHandler({getConfig=()=>config(),fetcher=globalThis.fetch,now=()=>
   const rawRoute=url.pathname==='/api/owner'||url.pathname==='/api/owner.js'?url.searchParams.get('route')||'':url.pathname.slice(1);
   const route=rawRoute.replace(/^\//,'');const jar=cookies(req.headers.cookie);
   const session=verify(jar[SESSION],c.sessionSecret,'session',now()),authorized=validOwner(session);
+  if(route==='api/meals/estimate')return estimateRoute(req,res,{authorized,origin:c.origin});
   if(route==='auth/login'&&req.method==='GET'){
    const state=rand(),verifier=rand(),challenge=createHash('sha256').update(verifier).digest('base64url');
    res.setHeader('Set-Cookie',cookie(FLOW,sign({kind:'oauth',state,verifier,exp:now()+600000},c.sessionSecret),600));
