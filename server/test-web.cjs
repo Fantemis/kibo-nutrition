@@ -7,8 +7,8 @@ const {execFileSync}=require('node:child_process');
 const {readFile}=require('node:fs/promises');
 const path=require('node:path');
 const {createHandler}=require('./owner.cjs');
-const origin='https://127.0.0.1:4173';
-const handler=createHandler({getConfig:()=>({origin,host:'127.0.0.1:4173',clientId:'test',clientSecret:'test',sessionSecret:'e'.repeat(64),dataSecret:'d'.repeat(64)})});
+const {origin,port}=require('../e2e/origin.cjs');
+const handler=createHandler({getConfig:()=>({origin,host:new URL(origin).host,clientId:'test',clientSecret:'test',sessionSecret:'e'.repeat(64),dataSecret:'d'.repeat(64)})});
 const types={html:'text/html',js:'text/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',woff:'font/woff'};
 const tmp=mkdtempSync(path.join(tmpdir(),'kibo-test-'));
 execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',path.join(tmp,'key.pem'),'-out',path.join(tmp,'cert.pem'),'-days','1','-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1'],{stdio:'ignore'});
@@ -21,4 +21,4 @@ https.createServer(tls,async(req,res)=>{
   try{const data=await readFile(path.resolve(__dirname,'../dist',name));res.writeHead(200,{'Content-Type':types[name.split('.').at(-1)]||'application/octet-stream'});return res.end(data)}catch{return res.writeHead(404).end()}
  }
  return handler(req,res)
-}).listen(4173,'127.0.0.1');
+}).listen(port,'127.0.0.1');
