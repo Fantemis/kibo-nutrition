@@ -26,7 +26,7 @@ test('grounded two-pass extraction: explicit mass, editable estimate, no macros 
   const {estimate,calls}=factory({foods:[{mention:'150 g de riz blanc cuit',food:'riz blanc cuit'},{mention:'une banane',food:'banane'}]},
     {unmatched:[],rows:[{index:1,id:'13005',grams:115,kcal:88888},{index:0,id:'9104',grams:4000}]});
   const result=await estimate(text);
-  assert.deepEqual(result.items,[{id:'9104',g:150,estimated:false},{id:'13005',g:115,estimated:true}]);
+  assert.deepEqual(result.items,[{id:'9104',g:150,estimated:false},{id:'13005',g:120,estimated:true}]);
   assert.equal(result.method,'dual-local-ai');
   assert.deepEqual(calls.map(c=>c.body.model),config.models);
   assert.ok(calls.every(c=>c.url===config.endpoint && c.redirect==='error' && !c.body.stream && c.body.keep_alive===0 && c.body.format.type==='object' && c.signal));
@@ -65,6 +65,47 @@ test('counted plain eggs use catalogue usual edible portion, remain editable est
   assert.equal((await egg('2 œufs de caille','2 œufs')).items[0].g,200);
   assert.equal((await egg('omelette de 2 œufs','2 œufs')).items[0].g,200);
   assert.equal((await egg('2 œufs, 120 g','2 œufs')).items[0].g,200);
+});
+test('known individual foods and labelled packs are calibrated without reducing measured portions',async()=>{
+  const estimate=async(text,food,id,mass=999,mention=text)=>factory({foods:[{mention,food}]},{unmatched:[],rows:[{index:0,id,grams:mass}]}).estimate(text);
+  for(const [text,food,id,g,estimated] of [
+    ['2 pommes','pomme','13039',300,true],['une banane','banane','13005',120,true],['3 kiwis','kiwi','13021',225,true],
+    ['2 pots de yaourt','yaourt nature','19600',250,true],['2 yaourts de 125 g','yaourt nature','19600',250,false],
+    ['2 x 40 g de riz','riz cuit','9104',80,false],['600 g de riz cuit','riz cuit','9104',600,false],
+    ['0,5 kg de riz','riz cuit','9104',500,false],['environ 150 g de riz','riz cuit','9104',150,true]
+  ]) {
+    assert.deepEqual((await estimate(text,food,id)).items,[{id,g,estimated}],text);
+  }
+  const large=await estimate('une grosse banane','banane','13005',600);
+  assert.equal(large.items[0].g,600); assert.equal(large.items[0].estimated,true);
+  assert.ok(large.warnings.some(w=>w.includes('très différente')));assert.ok(large.warnings.some(w=>w.includes('ambigu')));
+  const small=await estimate('un peu de riz','riz cuit','9104',10);
+  assert.equal(small.items[0].g,10); assert.ok(small.warnings.some(w=>w.includes('très différente')));
+  const protein=await estimate('un yaourt avec 15 g de protéines','yaourt nature','19600',125);
+  assert.equal(protein.items[0].g,125); assert.equal(protein.items[0].estimated,true);
+  assert.equal((await estimate('2 pommes de terre','pomme','13039',160,'2 pommes')).items[0].g,160);
+});
+test('adjacent totals and multipliers recover truncated evidence; independent foods stay separate',async()=>{
+  const estimate=async(text,mention,food,id,grams=500)=>factory({foods:[{mention,food}]},{unmatched:[],rows:[{index:0,id,grams}]}).estimate(text);
+  for(const [text,mention,food,id,g,estimated] of [
+    ['2 yaourts de 250 g, au total','2 yaourts de 250 g','yaourt nature','19600',250,false],
+    ['2 yaourts de 250 g en tout','2 yaourts de 250 g en tout','yaourt nature','19600',250,false],
+    ['2 yaourts de 125 g chacun','2 yaourts de 125 g','yaourt nature','19600',250,false],
+    ['2 x 40 g de riz','40 g de riz','riz cuit','9104',80,false],
+    ['2 × 40 g de riz, 100 g de poulet','40 g de riz','riz cuit','9104',80,false],
+    ['du riz avec 2 œufs','2 œufs','œuf dur','22010',100,true],
+    ['omelette avec 2 œufs','2 œufs','œuf dur','22010',500,true],
+    ['10 g de sucre','10 g de sucre','sucre','31016',10,false]
+  ]) assert.deepEqual((await estimate(text,mention,food,id)).items,[{id,g,estimated}],text);
+  const ambiguous=await estimate('2 yaourts de 250 g, au total 800 g','2 yaourts de 250 g','yaourt nature','19600');
+  assert.equal(ambiguous.items[0].estimated,true); assert.ok(ambiguous.warnings.some(w=>w.includes('nombre de portions')));
+});
+test('raw/cooked choice follows explicit description and signals unresolved ambiguity',async()=>{
+  const estimate=async(text)=>factory({foods:[{mention:text,food:'riz cuit'}]},{unmatched:[],rows:[{index:0,id:'9104',grams:250}]}).estimate(text);
+  assert.deepEqual((await estimate('150 g de riz cru')).items,[{id:'9100',g:150,estimated:false}]);
+  const result=await estimate('150 g de riz'); assert.equal(result.items[0].g,150);
+  assert.ok(result.warnings.some(w=>w.includes('cru ou cuit')));
+  assert.ok(!(await estimate('150 g de riz cuit')).warnings.some(w=>w.includes('cru ou cuit')));
 });
 test('provider error is private and a competing request is rejected without duplicate work',async()=>{
   let resume,started;
