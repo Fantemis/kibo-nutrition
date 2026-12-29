@@ -5,6 +5,7 @@
   "functions": {"api/owner.js":{"includeFiles":"dist/**"}},
   "rewrites":[
     {"source":"/","destination":"/api/owner?route="},
+    {"source":"/api/meals/estimate","destination":"/api/owner?route=api/meals/estimate"},
     {"source":"/auth/:step","destination":"/api/owner?route=auth/:step"},
     {"source":"/:asset","destination":"/api/owner?route=:asset"}
   ]

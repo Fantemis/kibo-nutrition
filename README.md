@@ -45,7 +45,7 @@ dist/
 tests.cjs               # Tests de régression du moteur et de la progression
 ```
 
-JavaScript natif, HTML et CSS ; la démo est statique, le portail propriétaire utilise un serveur OAuth. Le moteur d’analyse repose sur un classifieur local du plus proche voisin, avec n-grammes de caractères pondérés, synonymes, heuristiques d'unités et médiane des portions historiques. **Aucune API GPT ou LLM distant n’est activée dans cette version.**
+JavaScript natif, HTML et CSS ; la démo est statique, le portail propriétaire utilise un serveur OAuth. Le moteur d’analyse repose sur un classifieur local du plus proche voisin, avec n-grammes de caractères pondérés, synonymes, heuristiques d'unités et médiane des portions historiques. La démo n’appelle aucun LLM. Dans le portail propriétaire local, deux modèles peuvent analyser le texte du repas sans API payante (voir ci-dessous).
 
 Les totaux nutritionnels sont calculés de façon déterministe à partir des valeurs pour 100 g. Les objectifs quotidiens utilisent la formule de Mifflin–St Jeor et des coefficients d’activité.
 
@@ -65,7 +65,7 @@ Dans l’espace propriétaire, le profil, le journal, les favoris et le jeu sont
 
 Les estimations peuvent être moins précises pour les recettes complexes, les portions imprécises et les aliments de marque. L’application est destinée aux adultes ; elle ne remplace ni une consultation médicale ni un accompagnement diététique. Toujours vérifier les quantités et valeurs avant enregistrement.
 
-Une intégration GPT avec validation des résultats, une actualisation Ciqual 2025 et l'import/export local sont des pistes d'évolution, pas des fonctionnalités déjà implémentées.
+Les modèles peuvent omettre un ingrédient ou confondre deux plats. La validation par l’utilisateur est toujours nécessaire.
 
 ## Crédits
 
@@ -134,4 +134,31 @@ Configurer côté serveur uniquement, pour le domaine de production HTTPS vérif
 - `KIBO_GITHUB_CLIENT_ID` et `KIBO_GITHUB_CLIENT_SECRET` : application OAuth GitHub dédiée, callback exact `<origine>/auth/callback`.
 - `KIBO_SESSION_SECRET` et `KIBO_DATA_SECRET` : deux secrets indépendants de 32 octets représentés par 64 caractères hexadécimaux. Ne jamais les versionner.
 
-Le journal reste local au navigateur, chiffré avec AES-GCM ; aucune donnée de santé n’est envoyée au serveur. La clé de coffre est livrée uniquement avec une session propriétaire valide. Ne pas changer le secret de données sans sauvegarde : cela rendrait les anciens journaux illisibles. Un ancien profil du site public ou privé n’est pas copié automatiquement et demeure intouché. L’accès propriétaire n’est utilisable qu’après activation OAuth et validation du déploiement.
+Le journal reste chiffré dans le navigateur. En mode IA propriétaire, seul le texte du repas en cours est transmis au serveur privé pour analyse ; ni profil, ni historique, ni objectifs ne sont envoyés aux modèles. La clé de coffre est livrée uniquement avec une session propriétaire valide. Ne pas changer le secret de données sans sauvegarde : cela rendrait les anciens journaux illisibles. Un ancien profil du site public ou privé n’est pas copié automatiquement et demeure intouché. L’accès propriétaire n’est utilisable qu’après activation OAuth et validation du déploiement.
+
+## Estimer un repas avec deux modèles locaux (espace propriétaire)
+
+L’analyse IA est **facultative, privée et désactivée par défaut**. Elle ne modifie pas les objectifs nutritionnels et n’enregistre pas automatiquement les résultats.
+
+1. Un premier modèle extrait des mentions réellement présentes dans la phrase, sans fabriquer une recette.
+2. Le classifieur de Kibo recherche jusqu’à six références pour chaque aliment dans le catalogue Ciqual, incluant les deux références génériques whey/skyr de Kibo.
+3. Un **second modèle distinct**, exécuté après le premier, examine la phrase d’origine et les candidats : il choisit ou rejette un aliment, estime la portion et peut signaler un oubli. Les deux modèles par défaut sont deux tailles de Qwen 2.5 (3B et 7B), pas deux architectures indépendantes.
+4. Le serveur refuse les identifiants hors catalogue, garde les masses en grammes clairement spécifiées et signale les autres portions comme estimées. Les calories et macros sont calculées par Kibo à partir de la fiche pour 100 g, jamais inventées par un modèle. Les références génériques restent à vérifier sur l’étiquette. Les unités explicites (œufs, fruits courants, pots de yaourt) utilisent les repères pratiques Kibo quand leur contexte est sans ambiguïté ; ce ne sont pas des portions officielles Ciqual. Les poids par unité, poids totaux et valeurs nutritionnelles sur les étiquettes sont distingués. Une portion atypique, un poids cru/cuit ambigu ou une quantité approximative est signalé, sans réduction automatique : confirme les valeurs avant enregistrement.
+
+**Exécution privée :** installer Node 24, Ollama et les deux modèles locaux. Vérifier leurs licences et leur présence avec `ollama list`. Si nécessaire, `ollama pull qwen2.5:3b` et `ollama pull qwen2.5:7b` téléchargent uniquement les poids, sans données personnelles. Garder Ollama sur la boucle locale ; ne jamais publier son port ni utiliser des modèles hébergés dans le cloud. Pour un serveur Ollama dédié, `OLLAMA_NO_CLOUD=1` désactive les fonctions cloud.
+
+Avec les cinq variables OAuth/coffre décrites ci-dessus configurées **localement** et l’origine HTTPS correspondant au callback de l’application GitHub dédiée :
+
+```bash
+bash scripts/start-kibo-local.sh
+```
+
+Le lanceur demande les paramètres manquants de manière interactive, masque le secret OAuth et crée les clés de coffre une seule fois dans le répertoire de configuration local (permissions 700/600). Ne jamais remplacer ces clés pour un journal existant ; les sauvegarder de manière sûre. Un lancement manuel avec les variables nécessaires reste possible via `KIBO_AI_ENABLED=1 node server/start-local.cjs`.
+
+Le serveur écoute uniquement sur `127.0.0.1:8766` (`KIBO_PORT` surcharge le port). Un reverse proxy privé HTTPS sur la même machine peut desservir le navigateur ou l’iPhone en conservant l’en-tête Host de l’origine configurée ; ne pas exposer de service public ni modifier les autres applications. `KIBO_OLLAMA_PORT` vaut 11434 par défaut. `KIBO_AI_EXTRACTOR` et `KIBO_AI_REVIEWER` acceptent deux tags locaux distincts. Aucune clé d’API n’est nécessaire pour l’inférence. Un déploiement Vercel distant **ne peut pas** accéder au localhost du PC. Ne pas configurer un tunnel public vers Ollama pour compenser.
+
+**API :** `POST /api/meals/estimate`, session propriétaire et origine exacte obligatoires, `Content-Type: application/json`, corps `{"text":"150 g de riz blanc cuit et une banane"}`. Maximum 800 caractères et 12 aliments. La réponse contient `method`, `models`, `items`, `unknown` et `warnings`. Une seule estimation à la fois, délai global de 110 s, paramètres à faible température et déchargement du modèle après chaque passe. Selon la mémoire disponible et le chargement à froid, ce délai peut être dépassé même avec un GPU ; en ce cas, réessaie ou choisis explicitement le repli sans IA. Retour 422 si aucune référence exploitable, 429 si occupé, 503 si l’un des modèles est indisponible : pas de faux résultat attribué au double moteur. Un résultat est une proposition à corriger, pas un avis médical.
+
+**Tests :** `npm run test:unit` teste entre autres la sélection bornée du catalogue, les quantités, les omissions et refus du vérificateur, la sérialisation des appels, les erreurs, les limites et la route HTTP privée, avec sorties de modèles simulées et repas fictifs (pas d’inférence payante en CI). Les entrées et les réponses brutes des modèles ne sont pas journalisées par Kibo.
+
+Documentation : [sorties structurées Ollama](https://docs.ollama.com/capabilities/structured-outputs), [API chat](https://docs.ollama.com/api/chat).
