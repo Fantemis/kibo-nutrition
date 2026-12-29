@@ -20,3 +20,6 @@ Thumbs.db
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Runtime local WSL (jamais publié)
+.runtime/
