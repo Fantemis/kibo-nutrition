@@ -255,6 +255,16 @@ function editMeal(index=-1,parsed={items:[],miss:[]},manual=false){
  review.remember=false;
  drawReview(manual||!review.items.length)
 }
+const portionChecks={cooking:'Vérifie cru ou cuit',quantity:'Quantité ou taille incertaine',outlier:'Poids très différent du repère', 'no-reference':'Aucun repère Kibo pour cet aliment'};
+function portionInfo(item){
+ const info=item.portion;
+ if(!info)return item.estimated?'<small class="orange estimate">'+(item.personal?'D’après tes portions précédentes':'Portion estimée')+'</small>':'';
+ const label={entered:'Poids renseigné dans le repas',reference:'Portion estimée · repère Kibo',estimated:'Portion estimée par IA',approximate:'Portion approximative',adjusted:'Poids ajusté par toi'}[info.basis];
+ const flags=info.flags.filter(flag=>Object.hasOwn(portionChecks,flag));
+ return '<small class="portion-basis'+(flags.length?' caution':'')+'">'+esc(label)+'</small>'+
+   (info.referenceGrams?'<small class="portion-reference">Repère Kibo : '+dec(info.referenceGrams)+' g pour une portion habituelle</small>':'')+
+   (flags.length?'<small class="portion-check">'+esc(flags.map(flag=>portionChecks[flag]).join(' · '))+'</small>':'');
+}
 function drawReview(search=false){
  const r=review;
  show(r.index>=0?'Modifier le repas':'Vérifie ton repas',`
@@ -265,7 +275,7 @@ function drawReview(search=false){
  ${!r.items.length?'<p>Recherche un aliment ou saisis les valeurs de son emballage.</p>':'<p class="hint">Vérifie les portions et la cuisson. Chaque quantité correspond au poids total en grammes.</p>'}
  ${r.items.map((it,i)=>{
  const pair=rawPairs[it.id]||Object.keys(rawPairs).find(k=>rawPairs[k]==it.id);
- return `<div class="foodRow"><div class="foodName"><b>${esc(it.label||nameOf(it.id))}</b><small id="energy${i}"></small>${it.guess?`<small class="orange">Interprétation de « ${esc(it.guess)} »</small>`:''}${it.estimated?'<small class="orange estimate">'+(it.personal?'D’après tes portions précédentes':'Portion estimée')+'</small>':''}${pair?btn('swap-'+i,rawPairs[it.id]?'Pesé cru ?':'Pesé cuit ?','tiny'):''}</div>
+ return `<div class="foodRow"><div class="foodName"><b>${esc(it.label||nameOf(it.id))}</b><small id="energy${i}"></small>${it.guess?`<small class="orange">Interprétation de « ${esc(it.guess)} »</small>`:''}<div data-portion-meta>${portionInfo(it)}</div>${pair?btn('swap-'+i,rawPairs[it.id]?'Pesé cru ?':'Pesé cuit ?','tiny'):''}</div>
  <label class="mass"><input aria-label="Poids en grammes de ${esc(it.label||nameOf(it.id))}" type="number" min=".1" max="20000" step=".1" required data-weight="${i}" inputmode="decimal" value="${it.g||''}"> g</label>${ibtn('remove-'+i,'x','Retirer cet aliment')}</div>`}).join('')}
  <div id="addbox" ${search?'':'hidden'}><input id="query" type="search" placeholder="Rechercher un aliment…" aria-label="Rechercher un aliment"><div id="results"></div>
  <details><summary>Créer un aliment à partir d’une étiquette</summary><form id="custom"><input name="label" required placeholder="Nom de l’aliment" maxlength="70" aria-label="Nom de l’aliment"><p>Valeurs pour 100 g</p><div class="numbers">${macro.map((m,i)=>`<label>${i?m+' (g)':'kcal'}<input type="number" name="n${i}" required min="0" max="${i?100:1000}" inputmode="decimal" step="any"></label>`).join('')}</div><button class="soft">Ajouter cet aliment</button></form></details></div>
@@ -273,7 +283,7 @@ function drawReview(search=false){
  <div id="total"></div><label class="rememberMeal"><input type="checkbox" id="rememberMeal" ${r.remember?'checked':''}><span>${icon('star',18)} Mémoriser ce repas <small>Retrouve cette composition parmi tes favoris.</small></span></label><div class="actions">${r.index>=0?ibtn('removeMeal','trash-2','Supprimer le repas'):''}${btn('saveMeal',r.index>=0?'Enregistrer':'Ajouter au journal','primary','id="save"')}</div>`);
  $('#mealtype').onchange=e=>r.type=+e.target.value;
  $('#rememberMeal').onchange=e=>r.remember=e.target.checked;
- modal.querySelectorAll('[data-weight]').forEach(el=>el.oninput=()=>{let it=r.items[el.dataset.weight];it.g=+el.value;it.estimated=false;el.closest('.foodRow').querySelector('.estimate')?.remove();updateTotal()});
+ modal.querySelectorAll('[data-weight]').forEach(el=>el.oninput=()=>{let it=r.items[el.dataset.weight];it.g=+el.value;it.estimated=false;if(it.portion)it.portion={basis:'adjusted',flags:it.portion.flags.filter(flag=>flag==='cooking')};el.closest('.foodRow').querySelector('[data-portion-meta]').innerHTML=portionInfo(it);updateTotal()});
  $('#query').oninput=e=>{$('#results').innerHTML=searchFood(e.target.value).map(id=>btn('food-'+id,`<b>${esc(nameOf(id))}</b><span>${fmt(food[id][1])} kcal / 100 g</span>`,'found')).join('')||'<p>Aucun résultat. Essaie un autre nom ou utilise l’étiquette.</p>'};
  $('#custom').onsubmit=e=>{e.preventDefault();let f=new FormData(e.target);if(!f.get('label').trim())return;let data=macro.map((m,i)=>+f.get('n'+i));if(data.slice(1).reduce((a,b)=>a+b)>101)return alert('Vérifie les quantités pour 100 g');r.items.push({label:f.get('label').trim(),data,g:100,estimated:true});drawReview()};
  updateTotal();if(search){$('#query').focus();$('#query').scrollIntoView({block:'nearest'})}
@@ -292,7 +302,7 @@ async function saveMeal(remove=false){
  review=null;
  modal.close();
  const rec=state.days[day]??={targets:targets(state.profile),meals:[]};
- let item={items:r.items,type:r.type};
+ let item={items:r.items.map(it=>{const saved={...it};delete saved.portion;return saved}),type:r.type};
  if(remove)rec.meals.splice(r.index,1);else if(r.index<0){rec.meals.push(item);delete drafts[day]}else rec.meals[r.index]=item;
  if(!rec.meals.length)delete state.days[day];
  if(!remove&&r.remember)rememberMeal(item);
@@ -317,9 +327,16 @@ function normaliseAnswer(payload){
  // Accept only the small public result DTO. Never interpolate model output in HTML.
  const strings=(value,max)=>Array.isArray(value)?value.slice(0,max).filter(v=>typeof v==='string').map(v=>v.slice(0,200)):[];
  if(payload?.method!=='dual-local-ai'||!Array.isArray(payload.items)||payload.items.length>12||!payload.items.length)throw Error('invalid');
- const items=payload.items.map(row=>{
+ const items=payload.items.map((row,index)=>{
   if(!row||!['number','string'].includes(typeof row.id)||!Object.hasOwn(food,String(row.id))||!Number.isFinite(row.g)||row.g<0.1||row.g>5000)throw Error('invalid');
-  return {id:String(row.id),g:row.g,estimated:row.estimated!==false}
+  const item={id:String(row.id),g:row.g,estimated:row.estimated!==false};
+  const detail=Array.isArray(payload.portions)?payload.portions[index]:null;
+  if(detail&&String(detail.id)===item.id&&['entered','reference','estimated','approximate'].includes(detail.basis)&&
+    (detail.basis==='entered')===!item.estimated){
+   item.portion={basis:detail.basis,flags:Array.isArray(detail.flags)?[...new Set(detail.flags.filter(f=>typeof f==='string'&&Object.hasOwn(portionChecks,f)))]:[],
+    referenceGrams:Number.isFinite(detail.referenceGrams)&&detail.referenceGrams>0&&detail.referenceGrams<=5000?detail.referenceGrams:null};
+  }
+  return item;
  });
  return {items,miss:strings(payload.unknown,40),warnings:strings(payload.warnings,8),source:'Estimé par les deux modèles IA · valeurs Ciqual'}
 }
@@ -384,7 +401,7 @@ async function act(a){
  if(action==='favorite'||action==='recent'){const m=action==='favorite'?favorites()[k]:recentMeals(day)[k]?.meal;if(m)return editMeal(-1,{...clone(m),miss:[]});return}
  if(action==='unfavorite'){state.favorites=favorites().filter((_,i)=>i!==k);await persist();render();return quickList()}
  if(action==='remove'){review.items.splice(k,1);return drawReview(!review.items.length)}
- if(action==='swap'){let it=review.items[k];it.id=String(rawPairs[it.id]||Object.keys(rawPairs).find(x=>rawPairs[x]==it.id));return drawReview()}
+ if(action==='swap'){let it=review.items[k];it.id=String(rawPairs[it.id]||Object.keys(rawPairs).find(x=>rawPairs[x]==it.id));if(it.portion)it.portion={basis:it.portion.basis==='adjusted'?'adjusted':it.estimated?'estimated':'entered',flags:it.portion.flags.filter(flag=>flag==='quantity')};return drawReview()}
  if(action==='food'){review.items.push({id:n,g:base(n),estimated:true});return drawReview()}
  switch(a){
  case 'previewLab':if(demo)return show('L’atelier des shakers',labScene('Aperçu · démonstration','Le laboratoire Kibo','Les shakers accompagnent les moments de calcul dans l’espace privé.','',true)+'<p class="hint">Aperçu visuel uniquement : aucun modèle IA n’est exécuté ici et aucun repas n’est envoyé.</p>');return;

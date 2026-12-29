@@ -114,21 +114,37 @@ function unitPortion(mention,id,source){
   return match && numberOf(match[1])>0?numberOf(match[1])*core.base(unit.base||id):null;
 }
 // A model may truncate its quotation at either end of a package quantity.
-// Recover only directly adjacent arithmetic and total/per-unit words from the source.
+// Recover only directly adjacent, unambiguous mass, arithmetic and total/per-unit words.
 function quantityEvidence(mention,source){
   let s=norm(mention), offset=source.indexOf(s), end=offset+s.length;
-  const before=source.slice(0,offset), after=source.slice(end);
+  let before=source.slice(0,offset);
+  // If the quote starts with a food name, restore an immediately preceding “150 g de”.
+  // No crossing punctuation or food conjunctions; labels are still checked by measured().
+  if(/^\p{L}/u.test(s) && !/\d+(?:[.,]\d+)?\s*(?:kg|g|gr|grammes?)\b/u.test(s)){
+    const massPrefix=before.match(/(?:^|\s)(\d+(?:[.,]\d+)?\s*(?:kg|kilogrammes?|g|gr|grammes?)\s+(?:de\s+|d[’']))$/u);
+    if(massPrefix){s=massPrefix[1]+s;offset-=massPrefix[1].length;before=source.slice(0,offset);}
+  }
   if(/^\d+(?:[.,]\d+)?\s*(?:kg|g|gr|grammes?)\b/u.test(s)){
     const multiplier=before.match(new RegExp('(?:^|\\s)('+counts+'\\s*(?:x|×|fois)\\s*)$','u'));
     if(multiplier){s=multiplier[1]+s;offset-=multiplier[1].length;}
   }
-  const qualifier=after.match(/^\s*,?\s*(?:au total|en tout|chacun|chacune)\b/u);
+  // Restore an adjacent trailing mass only if it ends the food clause.
+  // A following nutrient label, another ingredient, or per-100 g basis is not a mass.
+  if(!/\d+(?:[.,]\d+)?\s*(?:kg|g|gr|grammes?)\b/u.test(s)){
+    const trailing=source.slice(end).match(/^\s+(?:de\s+)?\d+(?:[.,]\d+)?\s*(?:kg|kilogrammes?|g|gr|grammes?)\b(?=\s*(?:$|[,;.!?]|(?:et|mais|sans|avec|au total|en tout|chacun|chacune)\b))/u);
+    if(trailing){s+=trailing[0];end+=trailing[0].length;}
+  }
+  const qualifier=source.slice(end).match(/^\s*,?\s*(?:au total|en tout|chacun|chacune)\b/u);
   if(qualifier){s+=qualifier[0];end+=qualifier[0].length;}
   // When a total qualifier is immediately followed by another weight, don't assume
   // that the previous pack label is the consumed total of the entire meal.
-  const uncertain=Boolean(qualifier&&/^\s+\d+(?:[.,]\d+)?\s*(?:kg|g|grammes?)\b/u.test(source.slice(end))) ||
+  const sharedWeight=/\d+(?:[.,]\d+)?\s*(?:kg|g|gr|grammes?)\b/u.test(s)&&
+    (/^\s*(?:\/|ou\s+|et\s+(?:de\s+|d[’']))\p{L}/u.test(source.slice(end)) ||
+      /\bet\s+(?:de\s+|d[’'])\p{L}/u.test(s));
+  const uncertain=sharedWeight||/\d+(?:[.,]\d+)?\s*(?:à|et|[-–/])\s*$/u.test(source.slice(0,offset)) || Boolean(qualifier&&/^\s+\d+(?:[.,]\d+)?\s*(?:kg|g|grammes?)\b/u.test(source.slice(end))) ||
     /(?:au total|en tout)\s*[,;]?\s*$/u.test(source.slice(0,offset));
-  return {mention:s,uncertain};
+  const approximate=/\b(?:environ|approximativement|près de|à peu près)\s*$/u.test(source.slice(0,offset));
+  return {mention:s,uncertain,approximate};
 }
 function packagedMass(mention,id,source){
   if(nutrientLabel(mention)) return null;
@@ -192,24 +208,27 @@ function createEstimator({getSettings=()=>settings(process.env),fetcher=globalTh
         if(typeof verdict.id!=='string' || (verdict.id && !r.candidates.some(f=>f.id===verdict.id))) throw fail(503,'invalid_food_reference');
         if(!verdict.id) {unknown.push(r.mention); continue;}
         let id=verdict.id;
+        const flags=[];
         const pair=cookingPairs.get(id), cooking=cookingState(r.mention);
-        if(pair && !cooking) ambiguousCooking=true;
+        if(pair && !cooking){ambiguousCooking=true; flags.push('cooking');}
         if(pair && cooking && cooking!==pair.kind){
           if(r.candidates.some(f=>f.id===pair.other)) id=pair.other;
-          else ambiguousCooking=true;
+          else {ambiguousCooking=true;flags.push('cooking');}
         }
         const evidence=quantityEvidence(r.mention,source);
         const exact=evidence.uncertain?null:measured(evidence.mention,id) ?? packagedMass(evidence.mention,id,source);
         const counted=evidence.uncertain?null:unitPortion(evidence.mention,id,source);
         const g=exact ?? counted ?? verdict.grams;
-        const approx=evidence.uncertain||/\b(?:environ|approximativement|près de|quelques|gros|grosses?|grands?|grandes?|petits?|petites?|moyens?|moyennes?)\b/u.test(norm(r.mention));
-        if(approx) approximate=true;
+        const approx=evidence.uncertain||evidence.approximate||/\b(?:environ|approximativement|près de|quelques|gros|grosses?|grands?|grandes?|petits?|petites?|moyens?|moyennes?)\b/u.test(norm(r.mention));
+        if(approx){approximate=true;flags.push('quantity');}
         if(exact===null && counted===null){
-          if(!core.hasReferencePortion(id)) unreferenced=true;
-          else if(g>2.5*core.base(id)||g<0.25*core.base(id)) atypical=true;
+          if(!core.hasReferencePortion(id)){unreferenced=true;flags.push('no-reference');}
+          else if(g>2.5*core.base(id)||g<0.25*core.base(id)){atypical=true;flags.push('outlier');}
         }
         if(!validMass(g) || Math.round(g*10)<1) {unknown.push(r.mention);continue;}
-        items.push({index:i,id,g:Math.round(g*10)/10,estimated:exact===null||approx});
+        const basis=approx?'approximate':exact!==null?'entered':counted!==null?'reference':'estimated';
+        const referenceGrams=exact===null&&counted===null&&core.hasReferencePortion(id)?core.base(id):null;
+        items.push({index:i,id,g:Math.round(g*10)/10,estimated:exact===null||approx,detail:{id,basis,flags,referenceGrams}});
       }
       if(!items.length) throw fail(422,'no_food');
       const warnings=['Vérifie les aliments et les portions avant de les enregistrer.'];
@@ -219,7 +238,8 @@ function createEstimator({getSettings=()=>settings(process.env),fetcher=globalTh
       if(approximate) warnings.push('Une quantité, une taille ou le nombre de portions est ambigu. Ajuste le poids à ton repas réel.');
       if(unknown.length) warnings.push('Certaines mentions n’ont pas pu être associées au catalogue.');
       if(items.some(r=>r.id==='W'||r.id==='S')) warnings.push('Whey/skyr : référence générique, à vérifier sur l’étiquette.');
-      return {method:'dual-local-ai',models:[...c.models],items:items.sort((a,b)=>a.index-b.index).map(({id,g,estimated})=>({id,g,estimated})),unknown:[...new Set(unknown)],warnings};
+      const ordered=items.sort((a,b)=>a.index-b.index);
+      return {method:'dual-local-ai',models:[...c.models],items:ordered.map(({id,g,estimated})=>({id,g,estimated})),portions:ordered.map(item=>item.detail),unknown:[...new Set(unknown)],warnings};
     } finally {busy=false;}
   };
 }
