@@ -29,7 +29,7 @@ export default [
       // Ces fichiers sont chargés comme scripts classiques dans l'ordre déclaré par index.html.
       globals: {
         ...globals.browser,
-        vault: 'readonly', RPG: 'readonly', icons: 'readonly', normalize: 'readonly', food: 'readonly', totals: 'readonly',
+        vault: 'readonly', RPG: 'readonly', icons: 'readonly', normalize: 'readonly', food: 'readonly', totals: 'readonly', validProteinLabel: 'readonly',
         targets: 'readonly', nameOf: 'readonly', base: 'readonly', portions: 'readonly',
         rawPairs: 'readonly', searchFood: 'readonly', parseMeal: 'readonly',
         adaptPortions: 'readonly', train: 'readonly'
