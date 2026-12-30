@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const core = require('../dist/nutrition.js');
-const {groundedList}=require('./ingredient-list.cjs');
+const {groundedList,declaredClauses,parseClause,unverifiedQuantifiedPhrase,quantifiedName}=require('./ingredient-list.cjs');
 
 const MAX_ROWS = 12;
 const MAX_INPUT = 800;
@@ -237,21 +237,37 @@ function excludedMention(source,quote){
  return /\b(?:pas (?:de |d[’']|mangé|pris|bu)|sans |demain |si je |je (?:prendrai|mangerai) |recette de demain)/u.test(nearby) ||
    /\b(?:demain|non consommé|pas mangé)\b/u.test(source.slice(pos+quote.length).split(/[,;.!?]/u)[0].trimStart().slice(0,18));
 }
+// The second model can offer a close catalogue identity for *manual*
+// confirmation only. Verify a whole source quotation and the food noun;
+// an ingredient/flavour alone is not evidence that the whole product matches.
+function manualSuggestion(mention,foods){
+ const name=quantifiedName(mention);
+ const rows=foods.filter(x=>clean(x?.mention,160)&&norm(x.mention)===norm(mention)&&clean(x.food,80));
+ if(rows.length!==1||!name||!core.sameFoodHead(name,rows[0].food))return {mention};
+ const matched=core.identity(rows[0].food);
+ return matched?{mention,suggestedId:matched.id}:{mention};
+}
 function assembleGrounded(list,known,a,b,models){
  const unknown=[...new Set(list.flatMap(r=>known.includes(r)?(r.extraMention?[r.extraMention]:[]):[r.mention]))];
+ const pendingFoods=list.filter(r=>r.pendingId).map(r=>({id:r.pendingId,mention:r.mention}));
+ const suggestions=list.filter(r=>r.suggestedId).map(r=>({id:r.suggestedId,mention:r.mention}));
  const warnings=['Vérifie les aliments et les portions avant de les enregistrer.'];
  const extracted=Array.isArray(a?.foods)&&known.every(r=>a.foods.some(m=>clean(m?.mention,160)&&norm(r.mention)===norm(m.mention)));
  const reviewed=Array.isArray(b?.rows)&&known.every((r,i)=>{
   const votes=b.rows.filter(v=>v?.index===i);
   return votes.length===1&&votes[0].id===r.id;
  });
- if(!extracted)warnings.push('Liste complétée à partir des mots du repas : la première extraction était vide, imprécise ou incomplète.');
- if(!reviewed)warnings.push('Relecture IA incomplète : les correspondances explicites et leurs quantités ont été conservées par les règles locales, à vérifier.');
+ if(pendingFoods.length)warnings.push('Aliment reconnu, mais le poids d’une pièce varie : indique le poids total mangé pour le compter.');
+ if(!known.length&&!pendingFoods.length)warnings.push('Aucune quantité ni valeur inventée. Choisis une référence dans la table ou ajoute les valeurs pour 100 g indiquées sur ton emballage.');
+ if(known.length&&!extracted)warnings.push('Liste complétée à partir des mots du repas : la première extraction était vide, imprécise ou incomplète.');
+ if(known.length&&!reviewed)warnings.push('Relecture IA incomplète : les correspondances explicites et leurs quantités ont été conservées par les règles locales, à vérifier.');
+ if(known.some(r=>r.proxy))warnings.push('Référence générique : la composition utilisée est celle de la famille de produits, pas forcément de ce parfum, de cette recette ou de cette marque.');
+ if(known.some(r=>r.piece))warnings.push('Petit macaron fourré : repère de 12 g par pièce (boîte de 12 pour 144 g). Un grand format de pâtisserie peut peser bien plus : ajuste le poids si possible.');
  if(known.some(r=>r.generic))warnings.push('Poudres : profils indicatifs de produits nature, pas une identification de ta marque. Remplace-les par ton étiquette si nécessaire.');
  if(known.some(r=>r.spoon))warnings.push('Cuillère : repère pratique approximatif pour une cuillère rase. Une cuillère bombée peut peser davantage ; ajuste la quantité.');
  if(known.some(r=>r.uncertainLabel))warnings.push('Valeur d’étiquette ambiguë ou incompatible : non appliquée. Vérifie-la avant de valider.');
  if(unknown.length)warnings.push('Sous-total uniquement : les mentions non identifiées ne sont pas comptées.');
- return {method:'dual-local-ai',groundedList:true,models:[...models],unknown,warnings,
+ return {method:'dual-local-ai',groundedList:true,models:[...models],unknown,warnings,...(pendingFoods.length?{pendingFoods}:{}),...(suggestions.length?{suggestions}:{}),
   items:known.map(({id,g,basis,proteinLabel})=>({id,g:Math.round(g*10)/10,estimated:basis!=='entered',...(proteinLabel?{proteinLabel}:{})})),
   portions:known.map(({id,basis})=>({id,basis,flags:basis==='approximate'?['quantity']:[],referenceGrams:basis==='reference'?core.base(id):null}))};
 }
@@ -267,17 +283,28 @@ function createEstimator({getSettings=()=>settings(process.env),fetcher=globalTh
       const stop=AbortSignal.timeout(deadline);
       const signal=clientSignal?AbortSignal.any([stop,clientSignal]):stop;
       const run=(i,prompt,data,format)=>ask({endpoint:c.endpoint,model:c.models[i],prompt,data,format,signal,fetcher});
-      const db=lookup(), source=norm(text), list=groundedList(text);
+      const db=lookup(), source=norm(text);let list=groundedList(text);
       const tolerateMalformed=e=>{if(e.code==='invalid_model_output'&&list)return null;throw e;};
       const a=await run(0,EXTRACT,{meal:text},extraction).catch(tolerateMalformed);
+      if(!list&&Array.isArray(a?.foods)&&!a.foods.length&&Object.keys(a).length===1)list=groundedList(text,true);
+      // A counted, unresolved noun phrase must not become just its flavour
+      // (or a vaguely similar product) because a model truncated its quote.
+      const declared=declaredClauses(text);
+      if(!list&&declared?.length===1&&unverifiedQuantifiedPhrase(declared[0])&&Array.isArray(a?.foods)&&a.foods.length){
+        const q=declared[0];
+        const retry=await run(1,EXTRACT,{meal:text},extraction).catch(e=>{if(e.code!=='invalid_model_output')throw e;return null;});
+        const foods=Array.isArray(retry?.foods)&&retry.foods.length<=MAX_ROWS?retry.foods:[];
+        return assembleGrounded([manualSuggestion(q,foods)],[],a,null,c.models);
+      }
       if(list){
         const known=list.filter(r=>r.id&&validMass(r.g)&&r.g>=0.1);
-        if(!known.length)throw fail(422,'no_food');
+        if(!known.length&&!list.some(r=>r.pendingId))throw fail(422,'no_food');
         const rows=known.map((r,index)=>({index,mention:r.mention,food:core.nameOf(r.id),candidates:[{
           id:r.id,label:core.nameOf(r.id),usualGrams:core.base(r.id)
         }]}));
         // Calls still have a shared hard deadline. Unavailable or cancelled models
         // are never presented as successful; malformed votes are not food evidence.
+        for(const r of list.filter(x=>x.pendingId))rows.push({index:rows.length,mention:r.mention,food:core.nameOf(r.pendingId),candidates:[{id:r.pendingId,label:core.nameOf(r.pendingId),usualGrams:null}]});
         const b=await run(1,REVIEW,{meal:text,rows},review).catch(tolerateMalformed);
         return assembleGrounded(list,known,a,b,c.models);
       }
@@ -304,7 +331,21 @@ function createEstimator({getSettings=()=>settings(process.env),fetcher=globalTh
         const candidates=db.candidates(row.food).filter(c=>!recovered||recovered.ids.includes(c.id));
         rows.push({index:rows.length,mention:row.mention,food:row.food,candidates});
       }
-      if(!rows.length) throw fail(422,'no_food');
+      if(!rows.length){
+        // A genuine empty 3B extraction should not prevent a 7B read of a
+        // positive meal declaration. Only WHOLE consumed clauses can be
+        // recovered: a quote of a flavour or an ingredient is not a meal.
+        const clauses=declaredClauses(text);
+        if(!clauses||a.foods.length||Object.keys(a).length!==1)throw fail(422,'no_food');
+        const retry=await run(1,EXTRACT,{meal:text},extraction).catch(e=>{if(e.code==='invalid_model_output')return null;throw e;});
+        const foods=Array.isArray(retry?.foods)&&retry.foods.length<=MAX_ROWS?retry.foods:[];
+        const safe=clauses.map(mention=>{
+          const row=parseClause(mention);
+          const confirmed=foods.filter(x=>clean(x?.mention,160)&&norm(x.mention)===norm(mention)&&clean(x.food,80));
+          return row.id&&validMass(row.g)&&row.g>=0.1&&confirmed.length===1&&core.identity(confirmed[0].food)?.id===row.id?row:manualSuggestion(mention,foods);
+        });
+        return assembleGrounded(safe,safe.filter(r=>r.id),a,null,c.models);
+      }
       const b=await run(1,REVIEW,{meal:text,rows},review);
       if(!Array.isArray(b?.rows)||b.rows.length>MAX_ROWS||(!b.rows.length&&rows.length===1))throw fail(503,'invalid_model_output');
       {
