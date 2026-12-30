@@ -34,11 +34,14 @@ const portions = {
 7001:[40,'Pain blanc','pain|pain blanc|tartine|toast'],7007:[250,'Baguette','baguette|baguette tradition'],7110:[40,'Pain complet','pain complet|tartine de pain complet'],7200:[28,'Pain de mie','pain de mie'],7111:[28,'Pain de mie complet','pain de mie complet'],
 13005:[120,'Banane','banane|banana'],13039:[150,'Pomme','pomme'],13037:[145,'Poire','poire'],13021:[75,'Kiwi','kiwi'],13034:[150,'Orange','orange'],13024:[70,'Clémentine','clementine|mandarine'],13014:[15,'Fraise','fraise'],13004:[150,'Avocat','avocat'],
 20030:[150,'Haricots verts cuits','haricot vert|haricot vert cuit'],20304:[150,'Brocoli vapeur','brocoli|brocolis vapeur|brocoli cuit'],20047:[120,'Tomate','tomate'],20019:[200,'Concombre','concombre'],20008:[100,'Carottes cuites','carotte|carotte cuite'],20021:[150,'Courgette cuite','courgette|courgette cuite'],25604:[60,'Salade verte','salade|salade verte|laitue'],20051:[150,'Mélange de légumes','legume|legume vert|legume varie|legume cuit|petit legume'],25018:[150,'Ratatouille','ratatouille'],
+19663:[60,'Petit-suisse nature 0 %','petit suisse zeropc|petit suisse zero|petit suisse nature zeropc'],
 19664:[60,'Petit-suisse 4 %','petit suisse|petit suisse nature|petit suisse quatrepc'],
 19644:[150,'Fromage blanc 0 %','fromage blanc zeropc|fromage blanc zero|fromage blanc allegé'],19646:[150,'Fromage blanc 3 %','fromage blanc|fromage blanc nature|fromage blanc troispc'],
 19600:[125,'Yaourt nature','yaourt|yaourt nature|yogourt|yoghourt'],19860:[150,'Yaourt grec','yaourt grec|yaourt a la grecque'],19628:[125,'Yaourt aux fruits','yaourt aux fruit'],
 19041:[200,'Lait demi-écrémé','lait|lait demi ecreme'],19023:[200,'Lait entier','lait entier'],19050:[200,'Lait écrémé','lait ecreme'],18107:[200,'Lait d’amande','lait d amande'],18905:[200,'Lait d’avoine','lait d avoine'],18900:[200,'Lait de soja','lait de soja'],
 12999:[30,'Fromage','fromage'],12115:[30,'Emmental','emmental|gruyere'],19590:[125,'Mozzarella','mozzarella|mozza'],
+RP:[10,'Protéine de riz · profil indicatif','proteine de riz|isolat de riz|poudre de proteine de riz|rice protein'],
+PP:[30,'Protéine de pois · profil indicatif','proteine de pois|isolat de pois|poudre de proteine de pois|pea protein'],
 W:[30,'Whey · estimation','whey|whey isolate|isolate|proteine en poudre|shaker de whey|shake proteine|whey proteine|whey protein|shaker proteine'],S:[150,'Skyr · estimation','skyr|skyr nature|skyr zeropc'],
 31008:[10,'Miel','miel'],31016:[5,'Sucre','sucre'],17270:[10,'Huile d’olive','huile|huile d olive|huile olive'],16400:[10,'Beurre','beurre|beurre doux'],15202:[15,'Beurre de cacahuète','beurre de cacahuete|beurre de cacahouete|peanut butter'],15041:[1.2,'Amande','amande'],15005:[5,'Noix','noix'],15054:[1.5,'Noix de cajou','noix de cajou'],15001:[1,'Cacahuète','cacahuete|cacahouete'],
 31074:[10,'Chocolat noir 70 %','chocolat noir|chocolat noir soixantedixpc'],31004:[10,'Chocolat au lait','chocolat|chocolat au lait'],31032:[15,'Pâte à tartiner','nutella|pate a tartiner'],18004:[100,'Café sans sucre','cafe|expresso|espresso|cafe noir'],2070:[200,'Jus d’orange','jus d orange'],18066:[250,'Eau','eau|eau plate'],
@@ -60,7 +63,9 @@ function grams(s){
 // Local one-nearest-neighbour classifier with corpus-weighted character n-grams.
 // Inverted postings keep inference sparse, even on mobile.
 function train(db){
- food={...db,W:['Whey générique (vérifier le sachet)',397,80,8,5],S:['Skyr générique (vérifier le pot)',60,10,4,0.4]};
+ examples=new Map(); // train() can also refresh the catalogue after a data update.
+ food={...db,RP:['Protéine de riz · référence Pulsin nature',435,80.6,4.4,9.9],
+  PP:['Protéine de pois · référence KoRo bio nature',409,83,0,9.9],W:['Whey générique (vérifier le sachet)',397,80,8,5],S:['Skyr générique (vérifier le pot)',60,10,4,0.4]};
  const docs=[],index=new Map(),idf=new Map();
  function add(key,id,priority=false){
   if(key.length<3||examples.has(key))return;
@@ -148,7 +153,15 @@ function parseMeal(text){
  }
  return {items,miss:[...new Set(miss)]}
 }
-function totals(items){return items.reduce((t,item)=>t.map((v,i)=>v+(item.data||food[item.id].slice(1))[i]*item.g/100),[0,0,0,0])}
+// Only processor-validated, item-scoped user labels may replace the protein column.
+function validProteinLabel(item,label=item.proteinLabel){
+ if(!label||!['19663','19664'].includes(String(item.id))||!Number.isInteger(label.count)||
+    label.count<1||label.count>99||!Number.isFinite(label.perUnit)||label.perUnit<0)return false;
+ const ref=food[item.id],total=label.count*label.perUnit;
+ return !!ref && total <= item.g*(1-(ref[3]+ref[4])/100) && total*4 <= item.g*ref[1]/100;
+}
+function totals(items){return items.reduce((t,item)=>t.map((v,i)=>v+(i===1&&validProteinLabel(item)?
+ item.proteinLabel.count*item.proteinLabel.perUnit:(item.data||food[item.id].slice(1))[i]*item.g/100)),[0,0,0,0])}
 function targets(p){
  const rest=10*p.weight+6.25*p.height-5*p.age+(p.sex==='F'?-161:5);
  const maintain=rest*[1.2,1.375,1.55,1.725][p.active];
@@ -185,5 +198,5 @@ function adaptPortions(parsed,days,date,type){
 
 // Share the exact demo catalogue ranking with the private estimator.
 if (typeof module !== 'undefined') { // eslint-disable-next-line no-undef
- module.exports = { train, searchFood, nameOf, base, rawPairs, hasReferencePortion:id=>Object.hasOwn(portions,id) };
+ module.exports = { train, totals, validProteinLabel, exactAlias:t=>examples.get(canon(t)), searchFood, nameOf, base, rawPairs, hasReferencePortion:id=>Object.hasOwn(portions,id) };
 }

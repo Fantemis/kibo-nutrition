@@ -144,7 +144,7 @@ const rules=`<h3>Comment gagner des XP ?</h3><p>Ton aventure récompense la rég
 function nav(p){return `<header class="top inapp">${brand}<nav>${[['journal','book-open','Journal'],['progress','chart-no-axes-column-increasing','Progression'],['adventure','mountain-snow','Aventure'],['profile','user-round','Profil']].map(([k,i,l])=>btn('page-'+k,icon(i,19)+l,page===k?'current':'',page===k?'aria-current="page"':'')).join('')}</nav><div class="row">${demo?btn('exit','Réinitialiser la démo','outline'):logout}${btn('page-adventure',icon('flame',19)+p.streak+' j','streak','aria-label="Série à ton rythme : '+p.streak+' jours"')}</div></header>`}
 const shortItems=items=>items.map(x=>esc(x.label||nameOf(x.id))).join(' · ');
 // Les modèles ne contiennent que les valeurs vérifiées, jamais le brouillon de saisie.
-const mealKey=m=>JSON.stringify([m.type,m.items.map(x=>[x.id??null,x.label??null,x.data??null,x.g])]);
+const mealKey=m=>JSON.stringify([m.type,m.items.map(x=>[x.id??null,x.label??null,x.data??null,x.proteinLabel??null,x.g])]);
 function favorites(){return Array.isArray(state.favorites)?state.favorites:[]}
 function recentMeals(date){
  const seen=new Set(),recent=[];
@@ -235,7 +235,7 @@ function adventurePage(p){
 
 function profilePage(){
  let a=state.profile;return `<div class="heading"><h1>Mon profil</h1></div><div class="grid"><section class="card"><h2>${esc(a.name)||'Mon programme'}</h2><p>${a.age} ans · ${a.height} cm · ${dec(a.weight)} kg</p><p>${goals[a.goal][1]} · Activité ${activities[a.active][1].toLowerCase()}</p>${targetList(targets(a))}${demo?'<p class="hint">Profil fictif et non modifiable dans la démo publique.</p>':btn('edit','Modifier mon profil','primary wide')}</section>
- <section class="card prose"><h2>Mes données</h2><p>${demo?'Les modifications de la démo restent temporaires et disparaissent au rechargement.':'Le profil, les repas, les favoris et les niveaux sont conservés dans le stockage local chiffré de ce navigateur. Ils ne sont pas synchronisés entre appareils. Effacer les données du navigateur les supprimera.'}</p><details><summary>Calcul des objectifs</summary>${infoText}</details><details><summary>Analyse des repas et sources</summary><p>${demo?'Dans cette démo, l’estimation reste locale, sans appel IA.':'En mode privé, seuls les mots du repas sont transmis à ton serveur d’estimation. Les deux modèles proposent des aliments et des quantités, puis Kibo calcule les apports depuis les références Ciqual. Les erreurs d’identification et de portion restent possibles. Le mode de secours Ciqual ne fait appel à aucun modèle génératif.'}</p><p>En mode Ciqual sans IA, un modèle local de classification par plus proche voisin compare les mots de ton repas aux noms et synonymes des aliments. Les quantités sont calculées à partir des unités ou de portions usuelles. Si tu ne donnes aucune quantité, Kibo peut proposer la médiane de tes 2 à 5 portions pesées ou corrigées les plus proches sur 90 jours, en privilégiant le même type de repas. Les recettes et les marques peuvent varier. Vérifie toujours les résultats.</p><p>Source : <a href="https://ciqual.anses.fr/" target="_blank" rel="noopener">Anses, table Ciqual 2020</a>, 3 092 références exploitables. Énergie manquante estimée avec les facteurs 4/4/9, traces comptées à zéro et valeurs sous seuil à mi-seuil. Skyr et whey sont deux profils indicatifs ajoutés. Les liquides sont approximés à 1 g/ml.</p></details>${demo?'':btn('delete','Effacer mes données','link danger')}</section></div>`
+ <section class="card prose"><h2>Mes données</h2><p>${demo?'Les modifications de la démo restent temporaires et disparaissent au rechargement.':'Le profil, les repas, les favoris et les niveaux sont conservés dans le stockage local chiffré de ce navigateur. Ils ne sont pas synchronisés entre appareils. Effacer les données du navigateur les supprimera.'}</p><details><summary>Calcul des objectifs</summary>${infoText}</details><details><summary>Analyse des repas et sources</summary><p>${demo?'Dans cette démo, l’estimation reste locale, sans appel IA.':'En mode privé, seuls les mots du repas sont transmis à ton serveur d’estimation. Les deux modèles proposent des aliments et des quantités, puis Kibo calcule les apports depuis les références Ciqual, les profils d’emballages indicatifs et tes valeurs d’étiquette explicites. Les erreurs d’identification et de portion restent possibles. Le mode de secours Ciqual ne fait appel à aucun modèle génératif.'}</p><p>En mode Ciqual sans IA, un modèle local de classification par plus proche voisin compare les mots de ton repas aux noms et synonymes des aliments. Les quantités sont calculées à partir des unités ou de portions usuelles. Si tu ne donnes aucune quantité, Kibo peut proposer la médiane de tes 2 à 5 portions pesées ou corrigées les plus proches sur 90 jours, en privilégiant le même type de repas. Les recettes et les marques peuvent varier. Vérifie toujours les résultats.</p><p>Source : <a href="https://ciqual.anses.fr/" target="_blank" rel="noopener">Anses, table Ciqual 2020</a>, 3 092 références exploitables. Énergie manquante estimée avec les facteurs 4/4/9, traces comptées à zéro et valeurs sous seuil à mi-seuil. Skyr, whey et poudres de protéines végétales sont des profils indicatifs ajoutés, à vérifier sur l’emballage. Les liquides sont approximés à 1 g/ml.</p></details>${demo?'':btn('delete','Effacer mes données','link danger')}</section></div>`
 }
 function render(up=false){
  cancelEstimate(false);
@@ -253,7 +253,7 @@ function currentMeal(t=''){
 function editMeal(index=-1,parsed={items:[],miss:[]},manual=false){
  review=index>=0?{index,miss:[],...clone(entries(day)[index])}:{type:currentMeal(drafts[day]),...parsed,index};
  review.remember=false;
- drawReview(manual||!review.items.length)
+ drawReview(manual||!review.items.length||!!review.needsResolution)
 }
 const portionChecks={cooking:'Vérifie cru ou cuit',quantity:'Quantité ou taille incertaine',outlier:'Poids très différent du repère', 'no-reference':'Aucun repère Kibo pour cet aliment'};
 function portionInfo(item){
@@ -265,6 +265,16 @@ function portionInfo(item){
    (info.referenceGrams?'<small class="portion-reference">Repère Kibo : '+dec(info.referenceGrams)+' g pour une portion habituelle</small>':'')+
    (flags.length?'<small class="portion-check">'+esc(flags.map(flag=>portionChecks[flag]).join(' · '))+'</small>':'');
 }
+const referenceProfiles={
+ RP:['Poudre de riz nature · profil indicatif Pulsin','https://www.pulsin.co.uk/products/rice-protein-powder-250g-pouch'],
+ PP:['Poudre de pois nature · profil indicatif KoRo','https://www.koro.fr/proteines-de-pois-bio-500-g']
+};
+const labelFits=item=>!item.proteinLabel||validProteinLabel(item);
+function nutritionProvenance(item,index){
+ const profile=referenceProfiles[item.id],label=item.proteinLabel;
+ return (profile?`<small class="portion-reference"><a href="${profile[1]}" target="_blank" rel="noopener noreferrer">${esc(profile[0])}</a> · vérifie tes propres valeurs sur le paquet.</small>`:'')+
+   (label?`<small class="portion-reference">Étiquette renseignée : ${dec(label.perUnit)} g de protéines × ${label.count} = ${dec(label.perUnit*label.count)} g. Le nombre de portions reste fixe même si tu corriges le poids. Calories, glucides et lipides restent estimés.</small>${btn('resetlabel-'+index,'Retirer la valeur d’étiquette','tiny')}`:'');
+}
 function drawReview(search=false){
  const r=review;
  show(r.index>=0?'Modifier le repas':'Vérifie ton repas',`
@@ -275,28 +285,30 @@ function drawReview(search=false){
  ${!r.items.length?'<p>Recherche un aliment ou saisis les valeurs de son emballage.</p>':'<p class="hint">Vérifie les portions et la cuisson. Chaque quantité correspond au poids total en grammes.</p>'}
  ${r.items.map((it,i)=>{
  const pair=rawPairs[it.id]||Object.keys(rawPairs).find(k=>rawPairs[k]==it.id);
- return `<div class="foodRow"><div class="foodName"><b>${esc(it.label||nameOf(it.id))}</b><small id="energy${i}"></small>${it.guess?`<small class="orange">Interprétation de « ${esc(it.guess)} »</small>`:''}<div data-portion-meta>${portionInfo(it)}</div>${pair?btn('swap-'+i,rawPairs[it.id]?'Pesé cru ?':'Pesé cuit ?','tiny'):''}</div>
+ return `<div class="foodRow"><div class="foodName"><b>${esc(it.label||nameOf(it.id))}</b><small id="energy${i}"></small>${it.guess?`<small class="orange">Interprétation de « ${esc(it.guess)} »</small>`:''}<div data-portion-meta>${portionInfo(it)}</div>${nutritionProvenance(it,i)}${pair?btn('swap-'+i,rawPairs[it.id]?'Pesé cru ?':'Pesé cuit ?','tiny'):''}</div>
  <label class="mass"><input aria-label="Poids en grammes de ${esc(it.label||nameOf(it.id))}" type="number" min=".1" max="20000" step=".1" required data-weight="${i}" inputmode="decimal" value="${it.g||''}"> g</label>${ibtn('remove-'+i,'x','Retirer cet aliment')}</div>`}).join('')}
  <div id="addbox" ${search?'':'hidden'}><input id="query" type="search" placeholder="Rechercher un aliment…" aria-label="Rechercher un aliment"><div id="results"></div>
  <details><summary>Créer un aliment à partir d’une étiquette</summary><form id="custom"><input name="label" required placeholder="Nom de l’aliment" maxlength="70" aria-label="Nom de l’aliment"><p>Valeurs pour 100 g</p><div class="numbers">${macro.map((m,i)=>`<label>${i?m+' (g)':'kcal'}<input type="number" name="n${i}" required min="0" max="${i?100:1000}" inputmode="decimal" step="any"></label>`).join('')}</div><button class="soft">Ajouter cet aliment</button></form></details></div>
  ${btn('additem',icon(search?'x':'plus',17)+(search?'Fermer la recherche':'Ajouter un aliment'),'link')}
- <div id="total"></div><label class="rememberMeal"><input type="checkbox" id="rememberMeal" ${r.remember?'checked':''}><span>${icon('star',18)} Mémoriser ce repas <small>Retrouve cette composition parmi tes favoris.</small></span></label><div class="actions">${r.index>=0?ibtn('removeMeal','trash-2','Supprimer le repas'):''}${btn('saveMeal',r.index>=0?'Enregistrer':'Ajouter au journal','primary','id="save"')}</div>`);
+ <div id="total"></div>${r.needsResolution?`<label class="rememberMeal"><input id="resolvedMissing" type="checkbox" ${r.resolvedMissing?'checked':''}><span>J’ai traité tous les éléments non comptés.<small>Je les ai ajoutés ou vérifié qu’ils ne faisaient pas partie de mon repas. Sans cette vérification, le total reste incomplet.</small></span></label>`:''}<label class="rememberMeal"><input type="checkbox" id="rememberMeal" ${r.remember?'checked':''}><span>${icon('star',18)} Mémoriser ce repas <small>Retrouve cette composition parmi tes favoris.</small></span></label><div class="actions">${r.index>=0?ibtn('removeMeal','trash-2','Supprimer le repas'):''}${btn('saveMeal',r.index>=0?'Enregistrer':'Ajouter au journal','primary','id="save"')}</div>`);
  $('#mealtype').onchange=e=>r.type=+e.target.value;
  $('#rememberMeal').onchange=e=>r.remember=e.target.checked;
+ if($('#resolvedMissing'))$('#resolvedMissing').onchange=e=>{r.resolvedMissing=e.target.checked;updateTotal()};
  modal.querySelectorAll('[data-weight]').forEach(el=>el.oninput=()=>{let it=r.items[el.dataset.weight];it.g=+el.value;it.estimated=false;if(it.portion)it.portion={basis:'adjusted',flags:it.portion.flags.filter(flag=>flag==='cooking')};el.closest('.foodRow').querySelector('[data-portion-meta]').innerHTML=portionInfo(it);updateTotal()});
  $('#query').oninput=e=>{$('#results').innerHTML=searchFood(e.target.value).map(id=>btn('food-'+id,`<b>${esc(nameOf(id))}</b><span>${fmt(food[id][1])} kcal / 100 g</span>`,'found')).join('')||'<p>Aucun résultat. Essaie un autre nom ou utilise l’étiquette.</p>'};
- $('#custom').onsubmit=e=>{e.preventDefault();let f=new FormData(e.target);if(!f.get('label').trim())return;let data=macro.map((m,i)=>+f.get('n'+i));if(data.slice(1).reduce((a,b)=>a+b)>101)return alert('Vérifie les quantités pour 100 g');r.items.push({label:f.get('label').trim(),data,g:100,estimated:true});drawReview()};
+ $('#custom').onsubmit=e=>{e.preventDefault();let f=new FormData(e.target);if(!f.get('label').trim())return;let data=macro.map((m,i)=>+f.get('n'+i));if(data.slice(1).reduce((a,b)=>a+b)>101)return alert('Vérifie les quantités pour 100 g');r.items.push({label:f.get('label').trim(),data,g:100,estimated:true});r.resolvedMissing=false;drawReview()};
  updateTotal();if(search){$('#query').focus();$('#query').scrollIntoView({block:'nearest'})}
 }
 function updateTotal(){
  let t=totals(review.items);
  review.items.forEach((v,i)=>$('#energy'+i).textContent=fmt(totals([v])[0])+' kcal');
- $('#total').innerHTML=review.items.length?`<div class="mini">${macro.map((m,i)=>`<div>${m}<b>${i?dec(t[i])+' g':fmt(t[i])+' kcal'}</b></div>`).join('')}</div>`:'';
- $('#save').disabled=!review.items.length||!!modal.querySelector('.mass input:invalid')
+ const invalidLabel=review.items.some(it=>!labelFits(it));
+ $('#total').innerHTML=review.items.length?`${review.needsResolution&&!review.resolvedMissing?'<p class="warning">Sous-total provisoire : certains aliments ne sont pas comptés.</p>':''}${invalidLabel?'<p class="warning">La quantité de protéines déclarée est incompatible avec le poids. Corrige le poids ou retire la valeur d’étiquette.</p>':`<div class="mini">${macro.map((m,i)=>`<div>${m}<b>${i?dec(t[i])+' g':fmt(t[i])+' kcal'}</b></div>`).join('')}</div>`}`:'';
+ $('#save').disabled=!review.items.length||!!modal.querySelector('.mass input:invalid')||invalidLabel||!!(review.needsResolution&&!review.resolvedMissing)
 }
 async function saveMeal(remove=false){
  const r=review;
- if(!r)return;
+ if(!r||(!remove&&(!r.items.length||r.items.some(it=>!labelFits(it))||(r.needsResolution&&!r.resolvedMissing))))return;
  // Consommer la validation avant la première attente : un double clic ne doit
  // ni dupliquer le repas ni supprimer la ligne suivante.
  review=null;
@@ -326,10 +338,14 @@ function localReview(text,label){
 function normaliseAnswer(payload){
  // Accept only the small public result DTO. Never interpolate model output in HTML.
  const strings=(value,max)=>Array.isArray(value)?value.slice(0,max).filter(v=>typeof v==='string').map(v=>v.slice(0,200)):[];
- if(payload?.method!=='dual-local-ai'||!Array.isArray(payload.items)||payload.items.length>12||!payload.items.length)throw Error('invalid');
+ const miss=strings(payload?.unknown,40);
+ if(payload?.method!=='dual-local-ai'||!Array.isArray(payload.items)||payload.items.length>12||(!payload.items.length&&!miss.length))throw Error('invalid');
  const items=payload.items.map((row,index)=>{
   if(!row||!['number','string'].includes(typeof row.id)||!Object.hasOwn(food,String(row.id))||!Number.isFinite(row.g)||row.g<0.1||row.g>5000)throw Error('invalid');
   const item={id:String(row.id),g:row.g,estimated:row.estimated!==false};
+  if(row.proteinLabel&&validProteinLabel(item,row.proteinLabel)){
+   item.proteinLabel={count:row.proteinLabel.count,perUnit:row.proteinLabel.perUnit};
+  }
   const detail=Array.isArray(payload.portions)?payload.portions[index]:null;
   if(detail&&String(detail.id)===item.id&&['entered','reference','estimated','approximate'].includes(detail.basis)&&
     (detail.basis==='entered')===!item.estimated){
@@ -338,12 +354,13 @@ function normaliseAnswer(payload){
   }
   return item;
  });
- return {items,miss:strings(payload.unknown,40),warnings:strings(payload.warnings,8),source:'Estimé par les deux modèles IA · valeurs Ciqual'}
+ const source=payload.groundedList===true?'Analyse locale · IA et règles de vérification':items.some(it=>referenceProfiles[it.id]||it.proteinLabel)?'Analyse des deux modèles IA · références nutritionnelles et étiquettes':'Estimé par les deux modèles IA · valeurs Ciqual';
+ return {items,miss,needsResolution:miss.length>0,warnings:strings(payload.warnings,12),source}
 }
 function estimateFailure(text,status){
  const region=$('#analysis-status');if(!region)return;
  const denied=status===401||status===403;
- const messages={401:'Ta session a expiré.',403:'L’accès privé a été refusé.',422:'Les modèles ne proposent pas une estimation exploitable.',429:'Le moteur traite déjà une demande.'};
+ const messages={401:'Ta session a expiré.',403:'L’accès privé a été refusé.',422:'Aucun aliment n’a pu être identifié avec suffisamment de confiance.',429:'Le moteur traite déjà une demande.'};
  fallback=denied?null:{day,text};
  region.innerHTML=`<div class="estimate-failure"><strong>${messages[status]||'Les deux modèles n’ont pas pu terminer l’analyse.'}</strong><p>${denied?'Reconnecte-toi pour utiliser le moteur privé.':'Ton texte est conservé. Réessaie, ajuste ta phrase ou utilise la table Ciqual sans IA.'}</p><div>${denied?'<a class="outline" href="/">Revenir à la connexion</a>':btn('localFallback','Estimer avec Ciqual sans IA','soft')+btn('analyse','Réessayer avec l’IA','link')}</div></div>`
 }
@@ -400,9 +417,10 @@ async function act(a){
  if(action==='meal')return editMeal(k);
  if(action==='favorite'||action==='recent'){const m=action==='favorite'?favorites()[k]:recentMeals(day)[k]?.meal;if(m)return editMeal(-1,{...clone(m),miss:[]});return}
  if(action==='unfavorite'){state.favorites=favorites().filter((_,i)=>i!==k);await persist();render();return quickList()}
- if(action==='remove'){review.items.splice(k,1);return drawReview(!review.items.length)}
+ if(action==='remove'){review.items.splice(k,1);review.resolvedMissing=false;return drawReview(!review.items.length)}
+ if(action==='resetlabel'){delete review.items[k].proteinLabel;return drawReview()}
  if(action==='swap'){let it=review.items[k];it.id=String(rawPairs[it.id]||Object.keys(rawPairs).find(x=>rawPairs[x]==it.id));if(it.portion)it.portion={basis:it.portion.basis==='adjusted'?'adjusted':it.estimated?'estimated':'entered',flags:it.portion.flags.filter(flag=>flag==='quantity')};return drawReview()}
- if(action==='food'){review.items.push({id:n,g:base(n),estimated:true});return drawReview()}
+ if(action==='food'){review.items.push({id:n,g:base(n),estimated:true});review.resolvedMissing=false;return drawReview()}
  switch(a){
  case 'previewLab':if(demo)return show('L’atelier des shakers',labScene('Aperçu · démonstration','Le laboratoire Kibo','Les shakers accompagnent les moments de calcul dans l’espace privé.','',true)+'<p class="hint">Aperçu visuel uniquement : aucun modèle IA n’est exécuté ici et aucun repas n’est envoyé.</p>');return;
  case 'quick':return quickList();

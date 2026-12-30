@@ -282,7 +282,13 @@ test('IA privée : shaker animé, une seule requête, portions et avertissements
  await expect(dialog.getByText(/Éléments non comptés.*sauce maison/)).toBeVisible();
  await expect(dialog.getByText('Vérifier la portion de riz.')).toBeVisible();
  const grams=dialog.getByRole('spinbutton',{name:/Riz blanc cuit/});await expect(grams).toHaveValue('187');
- await grams.fill('190');await dialog.getByRole('button',{name:'Ajouter au journal'}).click();
+ await grams.fill('190');
+ await expect(dialog.getByRole('button',{name:'Ajouter au journal'})).toBeDisabled();
+ await expect(dialog.getByText(/Sous-total provisoire/)).toBeVisible();
+ await dialog.getByLabel('Rechercher un aliment').fill('sauce tomate');
+ await dialog.getByRole('button',{name:/Sauce tomate/}).first().click();
+ await dialog.getByLabel(/J’ai traité tous les éléments non comptés/).check();
+ await dialog.getByRole('button',{name:'Ajouter au journal'}).click();
  await expect(loader).toHaveCount(0);expect(calls).toBe(1)
 });
 test('IA privée : provenance, repère habituel et correction ciblée à chaque aliment',async({page})=>{
@@ -340,4 +346,39 @@ test('démo : chargement animé puis analyse explicitement sans IA ni requête p
  await page.getByRole('button',{name:'Analyser le repas'}).click();
  await expect(page.getByRole('dialog').getByText('Démo · estimation Ciqual sans IA')).toBeVisible();
  expect(calls).toBe(0);
+});
+
+
+test('IA hybride : protéines déclarées, profils végétaux indicatifs et persistance de la correction',async({page})=>{
+ await setupJournal(page);
+ await page.route('**/api/meals/estimate',route=>route.fulfill({status:200,json:{...aiReply,groundedList:true,
+  items:[{id:'RP',g:18,estimated:false},{id:'PP',g:26,estimated:false},{id:'19663',g:180,estimated:true,proteinLabel:{count:3,perUnit:5}}],
+  unknown:[],warnings:[]}}));
+ await page.getByLabel('Décris ton repas').fill('18 g de poudre de riz, 26 g de protéines de pois, trois petits-suisses maigres (5 g de protéines par pot)');
+ await page.getByRole('button',{name:'Analyser le repas'}).click();
+ const d=page.getByRole('dialog'),grams=d.locator('[data-weight="2"]');
+ await expect(d.getByText('Analyse locale · IA et règles de vérification')).toBeVisible();
+ await expect(d.getByRole('link',{name:/profil indicatif Pulsin/})).toBeVisible();
+ await expect(d.getByRole('link',{name:/profil indicatif KoRo/})).toBeVisible();
+ await expect(d.getByText(/5 g de protéines × 3 = 15 g/)).toBeVisible();
+ await expect(d.locator('#total')).toContainText('51,1 g');
+ await grams.fill('40');
+ await expect(d.getByText(/incompatible avec le poids/)).toBeVisible();
+ await expect(d.getByRole('button',{name:'Ajouter au journal'})).toBeDisabled();
+ await grams.fill('210');
+ await expect(d.locator('#total')).toContainText('51,1 g');
+ await d.getByLabel(/Mémoriser ce repas/).check();
+ await d.getByRole('button',{name:'Ajouter au journal'}).click();
+ await expect(d).toBeHidden();
+ await page.reload();
+ const meal=page.getByRole('button',{name:/Protéine de riz.*Protéine de pois.*Petit-suisse/});
+ await meal.click();
+ await expect(d.getByText(/5 g de protéines × 3 = 15 g/)).toBeVisible();
+ await expect(d.locator('#total')).toContainText('51,1 g');
+ await d.getByRole('button',{name:'Fermer'}).click();
+ await page.getByRole('button',{name:/Repas rapides/}).click();
+ await d.getByRole('button',{name:/Repas favori/}).click();
+ await expect(d.getByText(/5 g de protéines × 3 = 15 g/)).toBeVisible();
+ await d.getByRole('button',{name:'Retirer la valeur d’étiquette'}).click();
+ await expect(d.getByText(/5 g de protéines × 3 = 15 g/)).toHaveCount(0);
 });
