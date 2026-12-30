@@ -38,7 +38,7 @@ dist/
 ├── game.js             # Progression RPG, quêtes, trophées et expéditions
 ├── app.js              # Interface, journal, historique et progression
 ├── nutrition.js        # Estimation des besoins, analyse et calcul des repas
-├── ciqual.json         # 3 092 références dérivées de Ciqual 2020
+├── ciqual.json         # 3 535 profils : 3 092 historiques + 443 ajouts Ciqual 2025
 ├── style.css           # Interface responsive
 ├── icons.js            # Icônes vectorielles
 └── ...                 # Illustrations et police, licences associées
@@ -69,7 +69,7 @@ Les modèles peuvent omettre un ingrédient ou confondre deux plats. La validati
 
 ## Crédits
 
-- **Anses — Table de composition nutritionnelle des aliments Ciqual 2020**, adaptée aux calculs de Kibo ; licence ouverte. Voir [le jeu de données et sa licence](https://ecologie.data.gouv.fr/datasets/table-de-composition-nutritionnelle-des-aliments-ciqual-2020).
+- **Anses — Table de composition nutritionnelle des aliments Ciqual**, extraits des éditions 2020 et [2025](https://doi.org/10.57745/RDMHWY), sous Licence Ouverte. L’extension ajoute uniquement des codes absents, sans recalculer les anciens profils. [Sources, limites et reproduction de l’import](THIRD_PARTY_NOTICES.md#extension-ciqual-2025).
 - [Mifflin–St Jeor, 1990](https://pubmed.ncbi.nlm.nih.gov/2305711/) : équation de référence pour l’estimation de la dépense énergétique au repos.
 - Police DM Sans et icônes Lucide : licences conservées dans `dist/`.
 - Voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) pour les attributions et les transformations des données.
@@ -168,3 +168,10 @@ Documentation : [sorties structurées Ollama](https://docs.ollama.com/capabiliti
 Le moteur privé distingue poids du produit, quantités par pot et informations nutritionnelles. Une liste d’ingrédients explicites peut être récupérée depuis la saisie lorsque l’extraction IA est vide ou tronquée. Les éléments inconnus restent à vérifier ; les valeurs nutritionnelles ne sont jamais générées par le modèle. Une teneur en protéines indiquée par pot remplace la protéine de référence pour les pots concernés, sans être additionnée ; les autres nutriments et l’énergie restent approximatifs.
 
 Hors Ciqual, deux poudres végétales nature servent de **comparaisons indicatives**, pas d’identification de marque : [Pulsin, poudre de riz nature](https://www.pulsin.co.uk/products/rice-protein-powder-250g-pouch) (pour 100 g : 435 kcal, P 80,6 g, G 4,4 g, L 9,9 g) et [KoRo, isolat de pois bio](https://www.koro.fr/proteines-de-pois-bio-500-g) (409 kcal, P 83 g, G 0 g, L 9,9 g). L’étiquette du produit consommé prime. Le poids d’une cuillère bombée reste à confirmer ; aucun coefficient de bombage n’est appliqué automatiquement.
+
+#### Comment Kibo rapproche une description des références
+La recherche locale distingue le nom du produit de son parfum : une pâtisserie parfumée n’est pas comptée comme un fruit en plus. Les libellés complets Ciqual, variantes de pluriel et synonymes usuels alimentent la recherche. Les matches approximatifs servent à **proposer** des choix ; le repli déterministe n’invente pas un aliment à partir d'une simple ressemblance. Après une extraction vide, une déclaration de consommation peut encore être relue par le second modèle. La confirmation manuelle reste nécessaire.
+
+- La composition d’un macaron parfumé est approchée par la fiche **Ciqual 23024** (macaron moelleux fourré à la confiture ou à la crème), distincte du **23027** (sec). La portion indicative de **12 g par petite pièce** vient d’un [exemple d’assortiment de 12 pour 144 g](https://www.carrefour.fr/p/macarons-assortiment-carrefour-extra-3560070730483), pas d’une recommandation de l’Anses. Un grand macaron de pâtissier peut peser beaucoup plus. Le poids explicitement renseigné prime.
+- Un aliment connu mais sans poids unitaire étayé peut être proposé avec un **champ de poids vide**. Un élément non identifié peut être rattaché à un autre aliment du catalogue ou à une étiquette personnelle. Il n’est pas ajouté au total par défaut, et une estimation incomplète doit être revue avant sauvegarde.
+- Les étiquettes déjà renseignées et enregistrées sont retrouvables par nom dans la recherche personnelle du journal. Leur composition reste sur l’appareil, n’est pas envoyée à l’IA, et le poids doit être saisi de nouveau.

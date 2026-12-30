@@ -215,7 +215,7 @@ test('an empty but valid initial extraction recovers only fully explicit counted
 test('recovery of an empty extraction never invents food for compounds, labels, negations, hypotheticals, invalid input or ranges',async()=>{
   for(const text of ['2 œufs, 120 g de riz cuit','2 œufs, 120 g, 150 g','2 œufs, 120 g et du riz','2 œufs, 120 g de protéines',
     'je ne mange pas 2 œufs, 120 g','demain je mangerai 2 œufs, 120 g','2 œufs, 120 g demain','si je mange 2 œufs, 120 g',
-    'omelette de 2 œufs, 120 g','2 œufs de caille, 120 g','2 œufs, 120 à 150 g','2 œufs, 120 g à 150 g','2 œufs',
+    'omelette de 2 œufs, 120 g','2 œufs de caille, 120 g','2 œufs, 120 à 150 g','2 œufs, 120 g à 150 g',
     '0 œuf, 120 g','01 œuf, 120 g','100 œufs, 120 g','2 œufs, 0 g','2 œufs, 6 kg','2 œufs, 4000 g chacun','2 œufs, 120 g?',
     '2 œufs,\n120 g','2 œufs, 120 g par lot','2 pommes de terre, 120 g'
   ]){
@@ -370,5 +370,66 @@ test('a split extraction of a counted food and its weight is one portion, never 
   assert.equal(f.calls.length,2);
   assert.ok(out.warnings.some(w=>w.includes('un seul aliment')));
   }
+ }
+});
+
+test('dessert family is grounded before flavour, even after an empty extractor',async()=>{
+ const core=require('../dist/nutrition.js');
+ for(const [text,grams,basis] of [
+  ['Collation : trois macarons à la pistache.',36,'reference'],
+  ['Ce soir 1 macaron aux framboises.',12,'reference'],
+  ['3 macarons à la vanille de 20 g chacun',60,'entered'],
+  ['Trois macarons à la vanille, 42 g au total',42,'entered'],
+  ['Goûter : 65 g de macarons à la pistache',65,'entered']
+ ]){
+  const f=factory({foods:[]},{rows:[],unmatched:[]});
+  const result=await f.estimate(text);assert.equal(f.calls.length,2);
+  assert.deepEqual(result.items,[{id:'23024',g:grams,estimated:basis==='reference'}],text);
+  assert.equal(result.portions[0].basis,basis);
+  assert.ok(result.warnings.some(w=>w.includes('générique')),text);
+ }
+ assert.equal(core.searchFood('macarons aux framboises')[0],'23024');
+ assert.equal(core.searchFood('macarons secs')[0],'23027');
+ assert.equal(core.searchFood('macaronis')[0],'9811');
+ assert.equal(core.identity('macarons industriels hyperprotéinés'),null);
+});
+test('recovers explicit weighed catalogue entries, synonyms and calibrated pieces across families',async()=>{
+ for(const [text,id,g] of [
+  ['Goûter : 33 g de hummus','25621',33],['J’ai dégusté 42 g de cheesecake','19689',42],
+  ['Repas : 110 g de bagel','7258',110],['deux croissants','7620',110],
+  ['J’ai pris 4 galettes de riz','7352',32],['J’ai pris trois yaourts aux myrtilles','19628',375],
+  ['Collation : une poignée mystérieuse et 31 g de guacamole','25620',31],
+  ['Goûter : 45 g de macarons secs','23027',45],['deux œufs','22010',100]
+ ]){
+  const f=factory({foods:[]},{rows:[],unmatched:[]});const r=await f.estimate(text);
+  assert.deepEqual(r.items.map(v=>[v.id,v.g]),[[id,g]],text);
+  assert.equal(r.unknown.length,text.includes('mystérieuse')?1:0);
+  assert.equal(f.calls.length,2);
+ }
+});
+test('unmeasured objects and truly unknown foods never become 100 g pieces or model-made macros',async()=>{
+ for(const [text,mention,id] of [
+  ['Collation : trois bagels','trois bagels','7258'],
+  ['J’ai pris une galactoperle pétillante','une galactoperle pétillante',null],
+  ['J’ai grignoté deux macarons de plomberie','deux macarons de plomberie',null]
+ ]){
+  const f=factory({foods:[]},{rows:[{index:0,id:'23024',grams:2000,kcal:9000}],unmatched:[]});
+  const r=await f.estimate(text);assert.deepEqual(r.items,[]);assert.deepEqual(r.unknown,[mention]);assert.equal(f.calls.length,2);
+  assert.deepEqual(r.pendingFoods,id?[{id,mention}]:undefined);
+ }
+ const f=factory({foods:[{mention:'citron',food:'citron'}]},{foods:[{mention:'citron',food:'citron'}]});
+ const r=await f.estimate('J’ai mangé 3 xylozaps au citron');assert.deepEqual(r.items,[]);
+ assert.deepEqual(r.unknown,['3 xylozaps au citron']);
+ for(const t of ['Demain je mangerai trois macarons à la pistache','Je n’ai pas mangé trois macarons à la pistache','Deux macarons fictifs ?']){
+  await assert.rejects(factory({foods:[]},{rows:[],unmatched:[]}).estimate(t),{code:'no_food'},t);
+ }
+});
+test('a later model may propose a related item for a whole quote, never count it automatically',async()=>{
+ const mention='trois cookies du boulanger';const f=factory({foods:[]},{foods:[{mention,food:'cookie aux pépites de chocolat'}]});
+ const result=await f.estimate('Goûter : '+mention);
+ assert.deepEqual(result.suggestions,[{id:'24684',mention}]);assert.deepEqual(result.items,[]);assert.deepEqual(result.unknown,[mention]);
+ for(const [quote,food] of [[mention,'pain au chocolat'],['du boulanger','cookie aux pépites de chocolat']]){
+  const r=await factory({foods:[]},{foods:[{mention:quote,food}]}).estimate('Goûter : '+mention);
+  assert.deepEqual(r.items,[]);assert.equal(r.suggestions,undefined);
  }
 });

@@ -7,7 +7,9 @@ run('const vault={owner:false,write:()=>Promise.resolve()};');
 run(fs.readFileSync('dist/app.js','utf8').split('let ready=false;')[0]);
 run(`
 train(db);
-assert.equal(Object.keys(db).length,3092);
+assert.equal(Object.keys(db).length,3535);
+assert.deepEqual([...db["20346"]],["Chou kale, cru",34.6,2.92,0.32,1.49]);
+assert.equal(db["23024"][1],429.6); // valeur historique 2020, inchangée
 for(const [id,f] of Object.entries(food))assert.ok(f.slice(1).every(v=>Number.isFinite(v)&&v>=0),id);
 for(const id in portions)assert.ok(food[id],id);
 const tests=[
