@@ -235,7 +235,7 @@ function adventurePage(p){
 
 function profilePage(){
  let a=state.profile;return `<div class="heading"><h1>Mon profil</h1></div><div class="grid"><section class="card"><h2>${esc(a.name)||'Mon programme'}</h2><p>${a.age} ans · ${a.height} cm · ${dec(a.weight)} kg</p><p>${goals[a.goal][1]} · Activité ${activities[a.active][1].toLowerCase()}</p>${targetList(targets(a))}${demo?'<p class="hint">Profil fictif et non modifiable dans la démo publique.</p>':btn('edit','Modifier mon profil','primary wide')}</section>
- <section class="card prose"><h2>Mes données</h2><p>${demo?'Les modifications de la démo restent temporaires et disparaissent au rechargement.':'Le profil, les repas, les favoris et les niveaux sont conservés dans le stockage local chiffré de ce navigateur. Ils ne sont pas synchronisés entre appareils. Effacer les données du navigateur les supprimera.'}</p><details><summary>Calcul des objectifs</summary>${infoText}</details><details><summary>Analyse des repas et sources</summary><p>${demo?'Dans cette démo, l’estimation reste locale, sans appel IA.':'En mode privé, seuls les mots du repas sont transmis à ton serveur d’estimation. Les deux modèles proposent des aliments et des quantités, puis Kibo calcule les apports depuis les références Ciqual, les profils d’emballages indicatifs et tes valeurs d’étiquette explicites. Les erreurs d’identification et de portion restent possibles. Le mode de secours Ciqual ne fait appel à aucun modèle génératif.'}</p><p>En mode Ciqual sans IA, un modèle local de classification par plus proche voisin compare les mots de ton repas aux noms et synonymes des aliments. Les quantités sont calculées à partir des unités ou de portions usuelles. Si tu ne donnes aucune quantité, Kibo peut proposer la médiane de tes 2 à 5 portions pesées ou corrigées les plus proches sur 90 jours, en privilégiant le même type de repas. Les recettes et les marques peuvent varier. Vérifie toujours les résultats.</p><p>Source : <a href="https://ciqual.anses.fr/" target="_blank" rel="noopener">Anses, table Ciqual 2020</a>, 3 092 références exploitables. Énergie manquante estimée avec les facteurs 4/4/9, traces comptées à zéro et valeurs sous seuil à mi-seuil. Skyr, whey et poudres de protéines végétales sont des profils indicatifs ajoutés, à vérifier sur l’emballage. Les liquides sont approximés à 1 g/ml.</p></details>${demo?'':btn('delete','Effacer mes données','link danger')}</section></div>`
+ <section class="card prose"><h2>Mes données</h2><p>${demo?'Les modifications de la démo restent temporaires et disparaissent au rechargement.':'Le profil, les repas, les favoris et les niveaux sont conservés dans le stockage local chiffré de ce navigateur. Ils ne sont pas synchronisés entre appareils. Effacer les données du navigateur les supprimera.'}</p><details><summary>Calcul des objectifs</summary>${infoText}</details><details><summary>Analyse des repas et sources</summary><p>${demo?'Dans cette démo, l’estimation reste locale, sans appel IA.':'En mode privé, seuls les mots du repas sont transmis à ton serveur d’estimation. Les deux modèles proposent des aliments et des quantités, puis Kibo calcule les apports depuis les références Ciqual, les profils d’emballages indicatifs et tes valeurs d’étiquette explicites. Les erreurs d’identification et de portion restent possibles. Le mode de secours Ciqual ne fait appel à aucun modèle génératif.'}</p><p>En mode Ciqual sans IA, un modèle local de classification par plus proche voisin compare les mots de ton repas aux noms et synonymes des aliments. Les quantités sont calculées à partir des unités ou de portions usuelles. Si tu ne donnes aucune quantité, Kibo peut proposer la médiane de tes 2 à 5 portions pesées ou corrigées les plus proches sur 90 jours, en privilégiant le même type de repas. Les recettes et les marques peuvent varier. Vérifie toujours les résultats.</p><p>Source : <a href="https://ciqual.anses.fr/" target="_blank" rel="noopener">Anses, table Ciqual</a> : 3 092 profils historiques (2020) et 443 ajouts de <a href="https://doi.org/10.57745/RDMHWY" target="_blank" rel="noopener">l’édition 2025</a>. Pour les anciens profils uniquement : énergie manquante estimée avec les facteurs 4/4/9, traces comptées à zéro et valeurs sous seuil à mi-seuil. Les ajouts 2025 disposent tous de quatre valeurs chiffrées publiées. Skyr, whey et poudres de protéines végétales sont des profils indicatifs ajoutés, à vérifier sur l’emballage. Les liquides sont approximés à 1 g/ml.</p></details>${demo?'':btn('delete','Effacer mes données','link danger')}</section></div>`
 }
 function render(up=false){
  cancelEstimate(false);
@@ -272,8 +272,29 @@ const referenceProfiles={
 const labelFits=item=>!item.proteinLabel||validProteinLabel(item);
 function nutritionProvenance(item,index){
  const profile=referenceProfiles[item.id],label=item.proteinLabel;
- return (profile?`<small class="portion-reference"><a href="${profile[1]}" target="_blank" rel="noopener noreferrer">${esc(profile[0])}</a> · vérifie tes propres valeurs sur le paquet.</small>`:'')+
+ const sizeSource=item.id==='23024'?'<small class="portion-reference">Référence nutritionnelle : macaron fourré Ciqual, recette générique. Pour le format, <a href="https://www.carrefour.fr/p/macarons-assortiment-carrefour-extra-3560070730483" target="_blank" rel="noopener noreferrer">exemple de boîte : 12 petits macarons pour 144 g</a>. Ton macaron peut être plus grand.</small>':'';
+ return sizeSource+(profile?`<small class="portion-reference"><a href="${profile[1]}" target="_blank" rel="noopener noreferrer">${esc(profile[0])}</a> · vérifie tes propres valeurs sur le paquet.</small>`:'')+
    (label?`<small class="portion-reference">Étiquette renseignée : ${dec(label.perUnit)} g de protéines × ${label.count} = ${dec(label.perUnit*label.count)} g. Le nombre de portions reste fixe même si tu corriges le poids. Calories, glucides et lipides restent estimés.</small>${btn('resetlabel-'+index,'Retirer la valeur d’étiquette','tiny')}`:'');
+}
+// Owner-entered labels stay in the encrypted journal, never in the public
+// catalogue or an AI request. Reuse requires an explicit selection and a fresh
+// weight; distinguish labels with the same name but different compositions.
+function findPersonalLabels(query){
+ const q=normalize(query);
+ if(demo||q.length<2)return [];
+ const found=new Map();
+ for(const date of Object.keys(state.days).sort().reverse()){
+  for(const meal of [...entries(date)].reverse()){
+   for(const it of meal.items){
+    if(it.id||typeof it.label!=='string'||!normalize(it.label).includes(q)||!Array.isArray(it.data)||
+       it.data.length!==4||!it.data.every((v,i)=>Number.isFinite(v)&&v>=0&&v<=(i?100:1000)))continue;
+    const key=normalize(it.label)+'|'+it.data.join(',');
+    if(!found.has(key))found.set(key,{label:it.label,data:[...it.data]});
+    if(found.size===6)return [...found.values()];
+   }
+  }
+ }
+ return [...found.values()];
 }
 function drawReview(search=false){
  const r=review;
@@ -282,6 +303,7 @@ function drawReview(search=false){
  ${r.warnings?.length?'<p class="warning">'+esc(r.warnings.join(' · '))+'</p>':''}
  <select aria-label="Type de repas" id="mealtype">${meals.map((v,i)=>`<option value="${i}" ${r.type===i?'selected':''}>${v}</option>`).join('')}</select>
  ${r.miss.length?`<p class="warning">Éléments non comptés : ${esc(r.miss.join(', '))}. Ajoute les aliments manquants ci-dessous.</p>`:''}
+ ${(r.pendingFoods||[]).map((item,i)=>btn('pending-'+i,(item.suggested?'Confirmer la référence proposée : ':'Renseigner le poids de ')+esc(nameOf(item.id))+' · '+esc(item.mention),'soft')).join('')}
  ${!r.items.length?'<p>Recherche un aliment ou saisis les valeurs de son emballage.</p>':'<p class="hint">Vérifie les portions et la cuisson. Chaque quantité correspond au poids total en grammes.</p>'}
  ${r.items.map((it,i)=>{
  const pair=rawPairs[it.id]||Object.keys(rawPairs).find(k=>rawPairs[k]==it.id);
@@ -295,20 +317,24 @@ function drawReview(search=false){
  $('#rememberMeal').onchange=e=>r.remember=e.target.checked;
  if($('#resolvedMissing'))$('#resolvedMissing').onchange=e=>{r.resolvedMissing=e.target.checked;updateTotal()};
  modal.querySelectorAll('[data-weight]').forEach(el=>el.oninput=()=>{let it=r.items[el.dataset.weight];it.g=+el.value;it.estimated=false;if(it.portion)it.portion={basis:'adjusted',flags:it.portion.flags.filter(flag=>flag==='cooking')};el.closest('.foodRow').querySelector('[data-portion-meta]').innerHTML=portionInfo(it);updateTotal()});
- $('#query').oninput=e=>{$('#results').innerHTML=searchFood(e.target.value).map(id=>btn('food-'+id,`<b>${esc(nameOf(id))}</b><span>${fmt(food[id][1])} kcal / 100 g</span>`,'found')).join('')||'<p>Aucun résultat. Essaie un autre nom ou utilise l’étiquette.</p>'};
+ $('#query').oninput=e=>{
+  r.personalMatches=findPersonalLabels(e.target.value);
+  const own=r.personalMatches.map((x,i)=>btn('ownlabel-'+i,'<b>'+esc(x.label)+'</b><span>Ton étiquette · '+fmt(x.data[0])+' kcal / 100 g · P '+dec(x.data[1])+' · G '+dec(x.data[2])+' · L '+dec(x.data[3])+'</span>','found')).join('');
+  $('#results').innerHTML=own+searchFood(e.target.value).map(id=>btn('food-'+id,`<b>${esc(nameOf(id))}</b><span>${fmt(food[id][1])} kcal / 100 g</span>`,'found')).join('')||'<p>Aucun résultat. Essaie un autre nom ou utilise l’étiquette.</p>'};
  $('#custom').onsubmit=e=>{e.preventDefault();let f=new FormData(e.target);if(!f.get('label').trim())return;let data=macro.map((m,i)=>+f.get('n'+i));if(data.slice(1).reduce((a,b)=>a+b)>101)return alert('Vérifie les quantités pour 100 g');r.items.push({label:f.get('label').trim(),data,g:100,estimated:true});r.resolvedMissing=false;drawReview()};
  updateTotal();if(search){$('#query').focus();$('#query').scrollIntoView({block:'nearest'})}
 }
 function updateTotal(){
  let t=totals(review.items);
- review.items.forEach((v,i)=>$('#energy'+i).textContent=fmt(totals([v])[0])+' kcal');
+ const missingWeight=review.items.some(v=>!Number.isFinite(v.g)||v.g<=0);
+ review.items.forEach((v,i)=>$('#energy'+i).textContent=v.g>0?fmt(totals([v])[0])+' kcal':'Poids à préciser');
  const invalidLabel=review.items.some(it=>!labelFits(it));
- $('#total').innerHTML=review.items.length?`${review.needsResolution&&!review.resolvedMissing?'<p class="warning">Sous-total provisoire : certains aliments ne sont pas comptés.</p>':''}${invalidLabel?'<p class="warning">La quantité de protéines déclarée est incompatible avec le poids. Corrige le poids ou retire la valeur d’étiquette.</p>':`<div class="mini">${macro.map((m,i)=>`<div>${m}<b>${i?dec(t[i])+' g':fmt(t[i])+' kcal'}</b></div>`).join('')}</div>`}`:'';
+ $('#total').innerHTML=missingWeight?'<p class="warning">Pas de total tant que le poids manque.</p>':review.items.length?`${review.needsResolution&&!review.resolvedMissing?'<p class="warning">Sous-total provisoire : certains aliments ne sont pas comptés.</p>':''}${invalidLabel?'<p class="warning">La quantité de protéines déclarée est incompatible avec le poids. Corrige le poids ou retire la valeur d’étiquette.</p>':`<div class="mini">${macro.map((m,i)=>`<div>${m}<b>${i?dec(t[i])+' g':fmt(t[i])+' kcal'}</b></div>`).join('')}</div>`}`:'';
  $('#save').disabled=!review.items.length||!!modal.querySelector('.mass input:invalid')||invalidLabel||!!(review.needsResolution&&!review.resolvedMissing)
 }
 async function saveMeal(remove=false){
  const r=review;
- if(!r||(!remove&&(!r.items.length||r.items.some(it=>!labelFits(it))||(r.needsResolution&&!r.resolvedMissing))))return;
+ if(!r||(!remove&&(!r.items.length||r.items.some(it=>!labelFits(it)||!Number.isFinite(it.g)||it.g<0.1||it.g>20000)||(r.needsResolution&&!r.resolvedMissing))))return;
  // Consommer la validation avant la première attente : un double clic ne doit
  // ni dupliquer le repas ni supprimer la ligne suivante.
  review=null;
@@ -355,7 +381,9 @@ function normaliseAnswer(payload){
   return item;
  });
  const source=payload.groundedList===true?'Analyse locale · IA et règles de vérification':items.some(it=>referenceProfiles[it.id]||it.proteinLabel)?'Analyse des deux modèles IA · références nutritionnelles et étiquettes':'Estimé par les deux modèles IA · valeurs Ciqual';
- return {items,miss,needsResolution:miss.length>0,warnings:strings(payload.warnings,12),source}
+ const pendingRows=(rows,suggested)=>Array.isArray(rows)?rows.slice(0,12).filter(r=>r&&typeof r.id==='string'&&Object.hasOwn(food,r.id)&&miss.includes(r.mention)).map(r=>({id:r.id,mention:r.mention,suggested})):[];
+ const pendingFoods=[...pendingRows(payload.pendingFoods,false),...pendingRows(payload.suggestions,true)].slice(0,12);
+ return {items,miss,pendingFoods,needsResolution:miss.length>0,warnings:strings(payload.warnings,12),source}
 }
 function estimateFailure(text,status){
  const region=$('#analysis-status');if(!region)return;
@@ -379,7 +407,10 @@ async function analyseMeal(){
   if(activeEstimate!==job)return;
   if(day!==job.day||$('#sentence')?.value.trim()!==text){resetEstimateUI();return}
   resetEstimateUI();editMeal(-1,result)
- }catch(error){if(activeEstimate===job){resetEstimateUI();if(day===job.day&&$('#sentence')?.value.trim()===text)estimateFailure(text,error.status)}}
+ }catch(error){if(activeEstimate===job){resetEstimateUI();if(day===job.day&&$('#sentence')?.value.trim()===text){
+   if(error.status===422)editMeal(-1,{items:[],miss:[text],needsResolution:true,source:'À identifier · aucune valeur comptée',warnings:['Aucune référence fiable : choisis un aliment ou renseigne son étiquette. Ton texte est conservé.']},true);
+   else estimateFailure(text,error.status);
+  }}}
  finally{clearTimeout(timer);if(activeEstimate===job)activeEstimate=null}
 }
 let ready=false;
@@ -420,6 +451,14 @@ async function act(a){
  if(action==='remove'){review.items.splice(k,1);review.resolvedMissing=false;return drawReview(!review.items.length)}
  if(action==='resetlabel'){delete review.items[k].proteinLabel;return drawReview()}
  if(action==='swap'){let it=review.items[k];it.id=String(rawPairs[it.id]||Object.keys(rawPairs).find(x=>rawPairs[x]==it.id));if(it.portion)it.portion={basis:it.portion.basis==='adjusted'?'adjusted':it.estimated?'estimated':'entered',flags:it.portion.flags.filter(flag=>flag==='quantity')};return drawReview()}
+ if(action==='ownlabel'&&review?.personalMatches?.[k]){
+  const it=review.personalMatches[k];review.items.push({label:it.label,data:[...it.data],g:0,estimated:false});review.resolvedMissing=false;
+  drawReview();modal.querySelectorAll('.mass input')[review.items.length-1]?.focus();return
+ }
+ if(action==='pending'&&review?.pendingFoods?.[k]){
+  const item=review.pendingFoods.splice(k,1)[0];review.items.push({id:item.id,g:0,estimated:false});review.resolvedMissing=false;
+  drawReview();modal.querySelectorAll('.mass input')[review.items.length-1]?.focus();return
+ }
  if(action==='food'){review.items.push({id:n,g:base(n),estimated:true});review.resolvedMissing=false;return drawReview()}
  switch(a){
  case 'previewLab':if(demo)return show('L’atelier des shakers',labScene('Aperçu · démonstration','Le laboratoire Kibo','Les shakers accompagnent les moments de calcul dans l’espace privé.','',true)+'<p class="hint">Aperçu visuel uniquement : aucun modèle IA n’est exécuté ici et aucun repas n’est envoyé.</p>');return;

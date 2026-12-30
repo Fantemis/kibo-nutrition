@@ -1,6 +1,7 @@
 'use strict';
 // Reference portions in g. Alternative descriptions provide labelled French examples.
 const portions = {
+23024:[12,'Macaron moelleux fourré · référence générique','macaron|macaron fourre|macaron moelleux fourre'],
 25485:[220,'Sandwich jambon fromage','sandwich au jambon et fromage|sandwich jambon fromage|sandwich jambon emmental|sandwich au jambon fromage'],
 25517:[200,'Sandwich jambon beurre','sandwich jambon beurre|sandwich au jambon|jambon beurre|sandwich au jambon beurre'],
 25476:[220,'Sandwich poulet crudités','sandwich poulet|sandwich au poulet|sandwich poulet crudite'],
@@ -53,6 +54,37 @@ let food={}, model, examples=new Map();
 const normalize=t=>t.toLowerCase().replaceAll('œ','oe').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 const stem=t=>t.replace(/\b([a-z]{3,})s\b/g,'$1').replace(/\br i z\b/g,'riz');
 const canon=t=>stem(normalize(t));
+// The fuzzy index is useful for suggestions, not sufficient for autonomous
+// identification. Track entire labels and curated aliases separately from
+// truncated database labels (many share the same first word).
+let exactKeys=new Map(), firstWords=new Map(), familyKeys=new Map();
+const lexical=t=>canon(t).replace(/\baux\b/g,'au').replace(/\bgateaux\b/g,'gateau').replace(/\bchoux\b/g,'chou');
+// Common shop/restaurant names linked to a generic, existing Ciqual food.
+const genericNames={
+ '25621':['houmous','hummus','hoummous','houmos'], '25620':['guacamole'],
+ '25608':['taboule','tabbouleh'], '25405':['quiche lorraine'],
+ '19689':['cheesecake','cheese cake','gateau au fromage frais'], '23032':['brownie','brownie au chocolat'],
+ '24684':['cookie aux pepites de chocolat','cookie chocolat chip'], '25089':['cordon bleu de volaille','cordon bleu de poulet'],
+ '25512':['nugget de poulet','nugget de volaille'], '25571':['falafel frit','boulette de pois chiche frite'],
+ '7815':['tortilla de ble','wrap de ble nature'], '7813':['tortilla de mais'],
+ '7720':['pain aux raisins'], '25459':['burrito','burritos']
+};
+const fruitFlavours=['citron','fraise','framboise','myrtille','abricot','peche','cerise','cassis','mangue','fruit rouge'];
+function familyEntries(){
+ const rows=Object.entries(genericNames).flatMap(([id,aliases])=>aliases.map(alias=>[alias,id]));
+ for(const [head,id,flavours] of [['macaron','23024',[...fruitFlavours,'vanille','pistache','chocolat','cafe','caramel']],['yaourt','19628',fruitFlavours],['yogourt','19628',fruitFlavours]]){
+  for(const flavor of flavours)for(const prep of ['','au ','a la ','a l ','aux ','saveur ','gout '])rows.push([head+' '+prep+flavor,id]);
+ }
+ return rows;
+}
+function identity(t){
+ const key=lexical(t);
+ if(!key)return null;
+ const family=familyKeys.get(key);
+ if(family)return {id:family,proxy:true};
+ const exact=exactKeys.get(key);
+ return exact?{id:exact}:null;
+}
 const nameOf=id=>portions[id]?.[1]||food[id]?.[0]||'';
 const base=id=>portions[id]?.[0]||100;
 function grams(s){
@@ -67,6 +99,15 @@ function train(db){
  food={...db,RP:['Protéine de riz · référence Pulsin nature',435,80.6,4.4,9.9],
   PP:['Protéine de pois · référence KoRo bio nature',409,83,0,9.9],W:['Whey générique (vérifier le sachet)',397,80,8,5],S:['Skyr générique (vérifier le pot)',60,10,4,0.4]};
  const docs=[],index=new Map(),idf=new Map();
+ exactKeys=new Map();firstWords=new Map();familyKeys=new Map();
+ const remember=(key,id)=>{key=lexical(key);if(!exactKeys.has(key))exactKeys.set(key,id);else if(exactKeys.get(key)!==id)exactKeys.set(key,null);};
+ for(const [id,p] of Object.entries(portions))for(const alias of p[2].split('|'))remember(alias,id);
+ for(const [id,[label]] of Object.entries(food)){
+  remember(label,id);
+  const noun=lexical(label).split(' ')[0];
+  if(!firstWords.has(noun))firstWords.set(noun,[]);
+  firstWords.get(noun).push(id);
+ }
  function add(key,id,priority=false){
   if(key.length<3||examples.has(key))return;
   examples.set(key,id);
@@ -79,6 +120,11 @@ function train(db){
   add(canon(label),id);
   const head=canon(label.split(/[,()]/)[0]);
   if(head.length>=4&&!['huile','the','sel','plat','sauce','jus','soupe','pate','viande','fruit','poisson','creme','sirop','soda','boisson'].includes(head))add(head,id)
+ }
+ for(const [alias,id] of familyEntries()){
+  const key=lexical(alias);
+  if(!exactKeys.get(key))familyKeys.set(key,id);
+  if(!examples.has(canon(alias)))examples.set(canon(alias),id);
  }
  for(const [g,a] of index)idf.set(g,Math.log(1+docs.length/a.length));
  for(const d of docs)d.norm=Math.sqrt(d.tokens.reduce((s,g)=>s+idf.get(g),0));
@@ -99,7 +145,13 @@ function train(db){
 function searchFood(t){
  let q=canon(t);
  if(!q)return Object.keys(portions).slice(0,10);
- let ids=[examples.get(q),...Object.keys(portions).filter(id=>canon(nameOf(id)).startsWith(q)),...Object.keys(food).filter(id=>canon(food[id][0]).startsWith(q)),...model(q,25).map(x=>x.id),...Object.keys(food).filter(id=>canon(food[id][0]).includes(q))];
+ const words=lexical(t).split(' '),head=firstWords.get(words[0])||[];
+ // Prefer the actual noun over a word denoting its flavour. Within the
+ // same family, rank lexical overlap; ambiguous siblings remain alternatives.
+ const queryTokens=new Set(words.slice(1).filter(w=>w.length>2));
+ const score=id=>lexical(food[id][0]).split(' ').reduce((n,w)=>n+Number(queryTokens.has(w)),0);
+ const sameFamily=/\b(?:au|aux|a la|a l|saveur|gout)\b/.test(q)?[...head].sort((a,b)=>score(b)-score(a)):[];
+ let ids=[identity(t)?.id,examples.get(q),...Object.keys(portions).filter(id=>canon(nameOf(id)).startsWith(q)),...Object.keys(food).filter(id=>canon(food[id][0]).startsWith(q)),...sameFamily,...model(q,25).map(x=>x.id),...Object.keys(food).filter(id=>canon(food[id][0]).includes(q))];
  return [...new Set(ids.filter(Boolean))].slice(0,35)
 }
 const scaleUnits={kg:1000,g:1,gr:1,gramme:1,ml:1,cl:10,l:1000,litre:1000};
@@ -119,7 +171,7 @@ function parseMeal(text){
   if(w==='et' || w==='pui'){reset();i++;continue}
   for(let n=Math.min(8,words.length-i);n>0;n--){
    let phrase=words.slice(i,i+n).join(' ');
-   if(examples.has(phrase)){id=model(phrase)[0]?.id||examples.get(phrase);key=phrase;break}
+   if(examples.has(phrase)){id=familyKeys.get(lexical(phrase))||model(phrase)[0]?.id||examples.get(phrase);key=phrase;break}
   }
   if(w==='l'&&qty===null){i++;continue}
   if(!id&&(Object.hasOwn(scaleUnits,w)||Object.hasOwn(portionsByUnit,w))){unit=w;i++;continue}
@@ -198,5 +250,5 @@ function adaptPortions(parsed,days,date,type){
 
 // Share the exact demo catalogue ranking with the private estimator.
 if (typeof module !== 'undefined') { // eslint-disable-next-line no-undef
- module.exports = { train, totals, validProteinLabel, exactAlias:t=>examples.get(canon(t)), searchFood, nameOf, base, rawPairs, hasReferencePortion:id=>Object.hasOwn(portions,id) };
+ module.exports = { train, totals, validProteinLabel, identity, sameFoodHead:(a,b)=>{const head=lexical(a).split(' ')[0];return head.length>=3&&head===lexical(b).split(' ')[0];}, exactAlias:t=>examples.get(canon(t)), searchFood, nameOf, base, rawPairs, hasReferencePortion:id=>Object.hasOwn(portions,id) };
 }
