@@ -107,6 +107,13 @@ test('ajout manuel à partir d’une étiquette et effacement des données', asy
   await dialog.getByRole('button', { name: 'Ajouter cet aliment' }).click();
   await dialog.getByRole('button', { name: 'Ajouter au journal' }).click();
   await expect(page.getByRole('button', { name: /Aliment test.*200 kcal/ })).toBeVisible();
+  await page.getByRole('button',{name:'Saisie manuelle'}).click();
+  await dialog.getByLabel('Rechercher un aliment').fill('aliment test');
+  await dialog.getByRole('button',{name:/Aliment test.*Ton étiquette/}).click();
+  const weight=dialog.getByLabel('Poids en grammes de Aliment test');
+  await expect(weight).toHaveValue('');await expect(dialog.getByText('Pas de total tant que le poids manque.')).toBeVisible();
+  await weight.fill('50');await dialog.getByRole('button',{name:'Ajouter au journal'}).click();
+  await expect(page.getByRole('button',{name:/Aliment test.*100 kcal/})).toBeVisible();
   await page.getByRole('button', { name: 'Profil', exact: true }).click();
   await page.getByRole('button', { name: 'Effacer mes données' }).click();
   await dialog.getByRole('button', { name: 'Tout effacer' }).click();
@@ -381,4 +388,30 @@ test('IA hybride : protéines déclarées, profils végétaux indicatifs et pers
  await expect(d.getByText(/5 g de protéines × 3 = 15 g/)).toBeVisible();
  await d.getByRole('button',{name:'Retirer la valeur d’étiquette'}).click();
  await expect(d.getByText(/5 g de protéines × 3 = 15 g/)).toHaveCount(0);
+});
+
+test('IA privée : aliment reconnu sans poids, aucun 100 g par pièce implicite',async({page})=>{
+ await setupJournal(page);
+ const mention='trois bagels';
+ await page.route('**/api/meals/estimate',route=>route.fulfill({status:200,json:{...aiReply,groundedList:true,
+   items:[],portions:[],unknown:[mention],pendingFoods:[{id:'7258',mention}],warnings:[]}}));
+ await page.getByLabel('Décris ton repas').fill('Collation : '+mention);
+ await page.getByRole('button',{name:'Analyser le repas'}).click();
+ const d=page.getByRole('dialog'),save=d.getByRole('button',{name:'Ajouter au journal'});
+ await expect(save).toBeDisabled();
+ await d.getByRole('button',{name:/Renseigner le poids de Bagel/}).click();
+ const weight=d.getByLabel('Poids en grammes de Bagel');
+ await expect(weight).toHaveValue('');await expect(save).toBeDisabled();
+ await weight.fill('96');await d.getByLabel(/J’ai traité tous les éléments/).check();await expect(save).toBeEnabled();
+ await save.click();await expect(page.getByRole('button',{name:/Bagel/})).toBeVisible();
+});
+test('IA privée : une réponse sans référence ouvre la recherche et la saisie étiquette, sans fausse portion',async({page})=>{
+ await setupJournal(page);await page.route('**/api/meals/estimate',route=>route.fulfill({status:422,json:{error:'no_food'}}));
+ await page.getByLabel('Décris ton repas').fill('Une spécialité introuvable');
+ await page.getByRole('button',{name:'Analyser le repas'}).click();
+ const d=page.getByRole('dialog');await expect(d.getByLabel('Rechercher un aliment')).toBeVisible();
+ await expect(d.getByText('Créer un aliment à partir d’une étiquette')).toBeVisible();
+ await expect(d.getByRole('button',{name:'Ajouter au journal'})).toBeDisabled();
+ await d.getByLabel('Rechercher un aliment').fill('macarons aux framboises');
+ await expect(d.locator('#results button').first()).toContainText('Macaron moelleux fourré');
 });
