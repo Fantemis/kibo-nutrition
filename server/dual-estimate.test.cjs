@@ -64,7 +64,7 @@ test('counted plain eggs use catalogue usual edible portion, remain editable est
   assert.deepEqual((await egg('120 g d’œufs')).items,[{id:'22010',g:120,estimated:false}]);
   assert.equal((await egg('2 œufs de caille','2 œufs')).items[0].g,200);
   assert.equal((await egg('omelette de 2 œufs','2 œufs')).items[0].g,200);
-  assert.equal((await egg('2 œufs, 120 g','2 œufs')).items[0].g,200);
+  assert.deepEqual((await egg('2 œufs, 120 g','2 œufs')).items,[{id:'22010',g:120,estimated:false}]);
 });
 test('known individual foods and labelled packs are calibrated without reducing measured portions',async()=>{
   const estimate=async(text,food,id,mass=999,mention=text)=>factory({foods:[{mention,food}]},{unmatched:[],rows:[{index:0,id,grams:mass}]}).estimate(text);
@@ -122,6 +122,111 @@ test('truncated food names recover only adjacent weight; details disclose proven
   const uncertain=await one('2 yaourts de 250 g, au total 800 g','2 yaourts de 250 g','yaourt nature','19600');
   assert.equal(uncertain.portions[0].basis,'approximate');assert.ok(uncertain.portions[0].flags.includes('quantity'));
 });
+test('a comma weight is the counted food total unless explicitly per unit; it may be approximate',async()=>{
+  for(const [text,head,food,id,g,basis] of [
+    ['2 œufs, 120 g','2 œufs','œuf dur','22010',120,'entered'],
+    ['deux oeufs durs, 0,120 kg en tout','deux oeufs durs','œuf dur','22010',120,'entered'],
+    ['2 œufs, environ 120 g','2 œufs','œuf dur','22010',120,'approximate'],
+    ['deux yaourts, 125 g environ chacun','deux yaourts','yaourt nature','19600',250,'approximate'],
+    ['2 yaourts, 250 grammes, au total','2 yaourts','yaourt nature','19600',250,'entered'],
+    ['2 yaourts, 125 g par pot','2 yaourts','yaourt nature','19600',250,'entered'],
+    ['2 pommes, 590 g','2 pommes','pomme','13039',590,'entered']
+  ]) for(const mention of [head,text]){
+    const f=factory({foods:[{mention,food}]},{unmatched:[],rows:[{index:0,id,grams:777}]});
+    const result=await f.estimate(text);
+    assert.deepEqual(result.items,[{id,g,estimated:basis==='approximate'}],mention);
+    assert.equal(result.portions[0].basis,basis);
+    assert.equal(result.portions[0].flags.includes('quantity'),basis==='approximate');
+    assert.deepEqual(f.calls.map(c=>c.body.model),config.models);
+  }
+});
+test('comma quantities do not consume labels, neighbouring ingredients, ranges or shared weights',async()=>{
+  const text='2 œufs, 120 g de riz cuit';
+  const f=factory({foods:[{mention:'2 œufs',food:'œuf dur'},{mention:'riz cuit',food:'riz cuit'}]},
+    {unmatched:[],rows:[{index:0,id:'22010',grams:777},{index:1,id:'9104',grams:777}]});
+  const result=await f.estimate(text);
+  assert.deepEqual(result.items,[{id:'22010',g:100,estimated:true},{id:'9104',g:120,estimated:false}]);
+  assert.deepEqual(result.unknown,[]);
+  assert.match(f.calls[0].body.messages[0].content,/"mention":"120 g de riz cuit","food":"riz cuit"/);
+  assert.match(f.calls[1].body.messages[0].content,/Relis le repas entier/);
+  for(const [meal,mention,food,id] of [
+    ['un yaourt, 15 g de protéines par pot','un yaourt, 15 g','yaourt nature','19600'],
+    ['2 œufs, 120 à 150 g','2 œufs','œuf dur','22010'],
+    ['2 œufs, 120 g à 150 g','2 œufs, 120 g','œuf dur','22010'],
+    ['2 œufs, 120 g, voire 150 g','2 œufs','œuf dur','22010'],
+    ['2 œufs, 120 g, 150 grammes','2 œufs','œuf dur','22010'],
+    ['du pain et 2 œufs, 120 g au total','2 œufs','œuf dur','22010'],
+    ['omelette de 2 œufs, 120 g','2 œufs','œuf dur','22010'],
+    ['2 œufs, 100 g; 2 œufs, 120 g','2 œufs','œuf dur','22010'],
+    ['un yaourt, 125 g pour 100 g','un yaourt, 125 g','yaourt nature','19600']
+  ]){
+    const r=await factory({foods:[{mention,food}]},{unmatched:[],rows:[{index:0,id,grams:177}]}).estimate(meal);
+    assert.ok(r.items[0].estimated,meal);assert.notEqual(r.portions[0].basis,'entered',meal);
+    assert.notEqual(r.items[0].g,120,meal);
+  }
+  await assert.rejects(factory({foods:[]},{unmatched:[],rows:[]}).estimate('je ne mange pas 2 œufs, 120 g'),{code:'no_food'});
+  await assert.rejects(factory({foods:[{mention:'2 œufs',food:'œuf dur'}]},{unmatched:[],rows:[{index:0,id:'22010',grams:125}]}).estimate('2 œufs, 6 kg'),{code:'no_food'});
+});
+test('a clear neighbouring weighted food omitted by both models is reported without fabricating a row',async()=>{
+  for(const mention of ['2 œufs','2 œufs, 120 g de riz cuit']) {
+    const result=await factory({foods:[{mention,food:'œuf dur'}]},
+      {unmatched:[],rows:[{index:0,id:'22010',grams:100}]}).estimate('2 œufs, 120 g de riz cuit');
+    assert.deepEqual(result.items,[{id:'22010',g:100,estimated:true}]);
+    assert.deepEqual(result.unknown,['120 g de riz cuit']);
+  }
+  const yoghurt={foods:[{mention:'un yaourt',food:'yaourt nature'}]};
+  const reviewed={unmatched:[],rows:[{index:0,id:'19600',grams:125}]};
+  for(const text of ['un yaourt, 15 g de protéines par pot','un yaourt, 15 g de riz pas mangé','un yaourt, 125 g pour 100 g']){
+    const result=await factory(yoghurt,reviewed).estimate(text);
+    assert.deepEqual(result.unknown,[],text);
+    assert.equal(result.items.length,1,text);
+  }
+  const reported=await factory({foods:[{mention:'2 œufs',food:'œuf dur'}]},
+    {unmatched:['riz cuit'],rows:[{index:0,id:'22010',grams:100}]}).estimate('2 œufs, 120 g de riz cuit');
+  assert.deepEqual(reported.unknown,['riz cuit']);
+});
+test('an empty but valid initial extraction recovers only fully explicit counted-food input before the mandatory second review',async()=>{
+  for(const [text,food,id,g,basis] of [
+    ['2 œufs, 120 g','œufs','22010',120,'entered'],
+    ['2 œufs, environ 120 g','œufs','22010',120,'approximate'],
+    ['Deux œufs durs, 0,120 kg en tout.','œufs durs','22010',120,'entered'],
+    ['2 yaourts, 125 g chacun','yaourts','19600',250,'entered'],
+    ['2 pommes, 590 g !','pommes','13039',590,'entered']
+  ]){
+    const f=factory({foods:[]},{unmatched:[],rows:[{index:0,id,grams:777}]});
+    const result=await f.estimate(text);
+    assert.deepEqual(result.items,[{id,g,estimated:basis==='approximate'}],text);
+    assert.equal(result.portions[0].basis,basis);
+    assert.ok(result.warnings.some(w=>w.includes('règle locale')));
+    assert.deepEqual(f.calls.map(c=>c.body.model),config.models);
+    const reviewPayload=JSON.parse(f.calls[1].body.messages[1].content);
+    assert.equal(reviewPayload.rows[0].mention,text);
+    assert.equal(reviewPayload.rows[0].food,food);
+    assert.equal(reviewPayload.rows[0].candidates.some(c=>c.id===id),true);
+  }
+  for(const text of ['2 œufs, 120 g','2 œufs, environ 120 g']){
+    const f=factory({foods:[]},{unmatched:[],rows:[{index:0,id:'',grams:0}]});
+    await assert.rejects(f.estimate(text),{code:'no_food'});
+    assert.equal(f.calls.length,2);
+  }
+  const rejected=factory({foods:[]},{unmatched:[],rows:[{index:0,id:'22001',grams:120}]});
+  await assert.rejects(rejected.estimate('2 œufs, 120 g'),{code:'invalid_food_reference'});
+});
+test('recovery of an empty extraction never invents food for compounds, labels, negations, hypotheticals, invalid input or ranges',async()=>{
+  for(const text of ['2 œufs, 120 g de riz cuit','2 œufs, 120 g, 150 g','2 œufs, 120 g et du riz','2 œufs, 120 g de protéines',
+    'je ne mange pas 2 œufs, 120 g','demain je mangerai 2 œufs, 120 g','2 œufs, 120 g demain','si je mange 2 œufs, 120 g',
+    'omelette de 2 œufs, 120 g','2 œufs de caille, 120 g','2 œufs, 120 à 150 g','2 œufs, 120 g à 150 g','2 œufs',
+    '0 œuf, 120 g','01 œuf, 120 g','100 œufs, 120 g','2 œufs, 0 g','2 œufs, 6 kg','2 œufs, 4000 g chacun','2 œufs, 120 g?',
+    '2 œufs,\n120 g','2 œufs, 120 g par lot','2 pommes de terre, 120 g'
+  ]){
+    const f=factory({foods:[]},{unmatched:[],rows:[]});
+    await assert.rejects(f.estimate(text),{code:'no_food'},text);
+    assert.equal(f.calls.length,1,text);
+  }
+  const invalid=factory({foods:[],extra:true},{unmatched:[],rows:[]});
+  await assert.rejects(invalid.estimate('2 œufs, 120 g'),{code:'no_food'});
+  assert.equal(invalid.calls.length,1);
+});
 test('raw/cooked choice follows explicit description and signals unresolved ambiguity',async()=>{
   const estimate=async(text)=>factory({foods:[{mention:text,food:'riz cuit'}]},{unmatched:[],rows:[{index:0,id:'9104',grams:250}]}).estimate(text);
   assert.deepEqual((await estimate('150 g de riz cru')).items,[{id:'9100',g:150,estimated:false}]);
@@ -141,10 +246,9 @@ test('provider error is private and a competing request is rejected without dupl
   resume(); await assert.rejects(first,{code:'model_unavailable'});
 
 });
-async function withServer(fn) {
+async function withServer(fn,fixture=factory({foods:[{mention:'50 g de riz',food:'riz cuit'}]},{unmatched:[],rows:[{index:0,id:'9104',grams:999}]})) {
  const origin='https://owner.example.test';
  const c={origin,host:'owner.example.test',clientId:'fixture',clientSecret:'fixture',sessionSecret:'e'.repeat(64),dataSecret:'d'.repeat(64)};
- const fixture=factory({foods:[{mention:'50 g de riz',food:'riz cuit'}]},{unmatched:[],rows:[{index:0,id:'9104',grams:999}]});
  const handler=createHandler({getConfig:()=>c,estimate:fixture.estimate});
  const s=http.createServer(handler);
  await new Promise(resolve=>s.listen(0,'127.0.0.1',resolve));
@@ -174,4 +278,28 @@ test('owner entry point denies other origins/anonymous, bounds input, preserves 
   }
   assert.equal(calls.length,4);
  });
+});
+
+test('owner meal-entry request returns the entered egg weight without saving or asking a model for macros',async()=>{
+ const fixture=factory({foods:[{mention:'2 œufs',food:'œuf dur'}]},
+   {unmatched:[],rows:[{index:0,id:'22010',grams:200}]});
+ await withServer(async(post,calls)=>{
+   const response=await post({text:'2 œufs, 120 g'});assert.equal(response.status,200);
+   const payload=await response.json();
+   assert.deepEqual(payload.items,[{id:'22010',g:120,estimated:false}]);
+   assert.equal(payload.portions[0].basis,'entered');
+   assert.deepEqual(calls.map(c=>c.body.model),config.models);
+ },fixture);
+});
+
+test('owner meal-entry request also reviews a recovered exact food after empty model extraction',async()=>{
+ const fixture=factory({foods:[]},{unmatched:[],rows:[{index:0,id:'22010',grams:200}]});
+ await withServer(async(post,calls)=>{
+   const response=await post({text:'2 œufs, environ 120 g'});assert.equal(response.status,200);
+   const payload=await response.json();
+   assert.deepEqual(payload.items,[{id:'22010',g:120,estimated:true}]);
+   assert.equal(payload.portions[0].basis,'approximate');
+   assert.ok(payload.warnings.some(w=>w.includes('règle locale')));
+   assert.deepEqual(calls.map(c=>c.body.model),config.models);
+ },fixture);
 });
