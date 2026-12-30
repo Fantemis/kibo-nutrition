@@ -107,7 +107,7 @@ test('truncated food names recover only adjacent weight; details disclose proven
     ['2 x 40 g de riz','riz','riz cuit','9104',80,false,'entered'],
     ['une banane de 130 g','une banane','banane','13005',130,false,'entered'],
     ['environ 180 g de riz','riz','riz cuit','9104',180,true,'approximate'],
-    ['150 à 200 g de riz','riz','riz cuit','9104',500,true,'approximate'],
+    ['150 à 200 g de riz','riz','riz cuit','9104',175,true,'approximate'],
     ['150 g de riz et de poulet','riz','riz cuit','9104',500,true,'approximate'],
     ['150 g de riz et poulet','poulet','poulet cuit','36018',500,true,'estimated'],
     ['yaourt 15 g de protéines','yaourt','yaourt nature','19600',125,true,'estimated'],
@@ -302,4 +302,73 @@ test('owner meal-entry request also reviews a recovered exact food after empty m
    assert.ok(payload.warnings.some(w=>w.includes('règle locale')));
    assert.deepEqual(calls.map(c=>c.body.model),config.models);
  },fixture);
+});
+
+test('private route recovers a composed snack when extraction is empty, with food identity, label scope and source preserved',async()=>{
+ const text='Mon smoothie : deux petits-suisses 0 % (5,5 g de protéines par pot), 18g de poudre de protéine de pois + 24,5 g de protéine de riz puis une c. à café bombée de beurre de cacahuète.';
+ const fixture=factory({foods:[]},{unmatched:[],rows:[
+  {index:0,id:'19664',grams:5.5},{index:1,id:'W',grams:90},{index:2,id:'9104',grams:125}
+ ]});
+ await withServer(async(post,calls)=>{
+  const response=await post({text});assert.equal(response.status,200);
+  const out=await response.json();
+  assert.equal(out.groundedList,true);assert.equal(calls.length,2);
+  assert.deepEqual(out.items,[
+   {id:'19663',g:120,estimated:true,proteinLabel:{count:2,perUnit:5.5}},
+   {id:'PP',g:18,estimated:false},{id:'RP',g:24.5,estimated:false},{id:'15202',g:5,estimated:true}]);
+  assert.deepEqual(out.portions.map(p=>p.basis),['reference','entered','entered','approximate']);
+  assert.deepEqual(out.unknown,[]);assert.ok(out.warnings.some(w=>w.includes('incomplète')));
+  assert.equal(require('../dist/nutrition.js').totals([out.items[0]])[1],11);
+  const sourceRows=JSON.parse(calls[1].body.messages[1].content).rows;
+  assert.ok(sourceRows.every(r=>text.includes(r.mention)&&r.candidates.length===1));
+ },fixture);
+});
+test('recover only explicit composition, retain unknowns, reject impossible nutrition labels',async()=>{
+ for(const [text,grams,ids,unknown] of [
+  ['J’ai pris 75 g de riz cru et 22,5g d’isolat de pois.',[75,22.5],['9100','PP'],[]],
+  ['Mon bol : 20 g de protéine de riz et 80 g de riz cuit.',[20,80],['RP','9104'],[]],
+  ['Repas : 19g de protéine de pois + 28g de mélange Inconnu.',[19],['PP'],['28g de mélange Inconnu']],
+  ['Collation : trois petits suisses 0 % (95 g de protéines par pot) et une poire.',[180,145],['19663','13037'],[]],
+  ['J’ai pris deux kiwis et 0,075 kg de poulet poêlé.',[150,75],['13021','36018'],[]],
+  ['Ce midi environ 70 à 95 g de pâtes cuites, plus 120 g de tomates.',[82.5,120],['9811','20047'],[]],
+  ['Mon bol : 18 g de protéine de pois (et 10 g de chocolat), une banane.',[18,120],['PP','13005'],['et 10 g de chocolat']],
+  ['J’ai mis une cuillère à café de beurre de cacahuète, pas de whey ; demain je prendrai une pomme.',[5],['15202'],[]]
+ ]){
+  const out=await factory({foods:[]},{unmatched:[],rows:[]}).estimate(text);
+  assert.deepEqual(out.items.map(r=>r.id),ids,text);assert.deepEqual(out.items.map(r=>r.g),grams,text);assert.deepEqual(out.unknown,unknown,text);
+  if(text.includes('95 g de protéines')){assert.equal(out.items[0].proteinLabel,undefined);assert.ok(out.warnings.some(w=>w.includes('non appliquée')));}
+ }
+ const negative='Demain je prendrai un shaker avec 25 g de protéine de pois et une banane.';
+ await assert.rejects(factory({foods:[]},{rows:[],unmatched:[]}).estimate(negative),{code:'no_food'});
+});
+test('malformed structured model response does not destroy independently grounded rows; transport failure is never disguised',async()=>{
+ const text='Mon bol : 18 g de protéine de pois et une banane.';
+ const invalid=new Response(JSON.stringify({done:true,message:{content:'not JSON'}}));
+ const outputs=[invalid,reply({unmatched:[],rows:[]})];
+ const estimator=createEstimator({getSettings:()=>config,fetcher:async()=>outputs.shift()});
+ assert.deepEqual((await estimator(text)).items.map(i=>i.id),['PP','13005']);
+ await assert.rejects(createEstimator({getSettings:()=>config,fetcher:async()=>new Response('unavailable',{status:500})})(text),{code:'model_unavailable'});
+});
+
+test('a split extraction of a counted food and its weight is one portion, never two', async()=>{
+ for(const [text,head,weight,id,g] of [
+  ['2 œufs, 120 g','2 œufs','120 g','22010',120],
+  ['deux yaourts, 125 g par pot','deux yaourts','125 g par pot','19600',250],
+  ['2 pommes, environ 200 g','2 pommes','200 g','13039',200]
+ ]){
+  for (const extra of [weight,text]){
+  const first={foods:[{mention:head,food:head.split(' ').slice(1).join(' ')},{mention:extra,food:head.split(' ').slice(1).join(' ')}]};
+  // The actual extractor returned two rows describing one food. The reviewer
+  // must be offered a single combined, grounded row before it votes.
+  const second={rows:[{index:0,id,grams:999}],unmatched:[]};
+  const f=factory(first,second);
+  const out=await f.estimate(text);
+  assert.deepEqual(out.items,[{id,g,estimated:text.includes('environ')}],text);
+  assert.deepEqual(out.unknown,[]);
+  const rows=JSON.parse(f.calls[1].body.messages[1].content).rows;
+  assert.equal(rows.length,1,text);assert.equal(rows[0].mention,text,text);
+  assert.equal(f.calls.length,2);
+  assert.ok(out.warnings.some(w=>w.includes('un seul aliment')));
+  }
+ }
 });
